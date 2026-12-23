@@ -112,9 +112,10 @@ function drawHexTile(t) {
   }
 
   if (state.hoverTileKey === t.key && state.started && !state.gameOver) {
+    const pf = state.factions[state.playerFaction];
     const canBuildHere = state.selectedBuildId && !t.isVoid && t.owner === state.playerFaction && !t.tower;
-    const spec = TOWER_TYPES.find(sp => sp.id === state.selectedBuildId);
-    const canAfford = spec && state.factions[state.playerFaction].gold >= spec.cost;
+    const spec = getTowerSpecForFaction(state.selectedBuildId, pf ? pf.key : null);
+    const canAfford = spec && pf && pf.gold >= spec.cost;
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i < 6; i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -129,6 +130,17 @@ function drawHexTile(t) {
       ctx.lineWidth = 1.8;
     }
     ctx.fill(); ctx.stroke();
+
+    if (canBuildHere && spec && spec.isDefense) {
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = canAfford ? 'rgba(255, 213, 79, 0.65)' : 'rgba(251, 113, 133, 0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(sc.x, cy, spec.range * hs, spec.range * hs * ISO_SCALE_Y, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   if (state.selectedTileKey === t.key) {
@@ -172,6 +184,23 @@ function drawTower(t) {
 
   ctx.save();
   ctx.translate(sc.x, sc.y);
+
+  if (state.selectedTileKey === t.key && !tw.isCastle) {
+    const spec = getTowerSpecForFaction(tw.typeId, f.key);
+    if (spec && spec.isDefense) {
+      const rng = (spec.range + (tw.level - 1) * 0.25) * hs;
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = 'rgba(255, 213, 79, 0.72)';
+      ctx.fillStyle = 'rgba(255, 213, 79, 0.08)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rng, rng * ISO_SCALE_Y, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
 
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
@@ -225,6 +254,7 @@ function drawUnit(u) {
   ctx.translate(sc.x, sc.y);
 
   if (u.boostTimer > 0) { ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 2, sizeBase * 0.48, sizeBase * 0.22, 0, 0, Math.PI * 2); ctx.stroke(); }
+  if (u.slowTimer > 0) { ctx.strokeStyle = '#7dd3fc'; ctx.fillStyle = 'rgba(125, 211, 252, 0.22)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 2, sizeBase * 0.45, sizeBase * 0.20, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath();
   ctx.ellipse(0, 2, sizeBase * 0.36, sizeBase * 0.15, 0, 0, Math.PI * 2);
@@ -271,8 +301,8 @@ function render() {
   for (const p of state.projectiles) {
     const sc = worldToScreen(p.wx, p.wy);
     ctx.save();
-    ctx.fillStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = 8;
-    ctx.beginPath(); ctx.arc(sc.x, sc.y - 8 * cam.zoom, 3.8 * cam.zoom, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(sc.x, sc.y - 8 * cam.zoom, (p.radius || 3.8) * cam.zoom, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
@@ -404,7 +434,7 @@ function renderLobbyPickers() {
 
 function selectBuildType(id) {
   const count = getFactionTowerCountByType(state.playerFaction, id);
-  if (count >= MAX_TOWERS_PER_TYPE) {
+  if (count >= getMaxTowersForType(id)) {
     state.selectedBuildId = null;
     const owned = state.tiles
       .filter(t => t.owner === state.playerFaction && t.tower && !t.tower.isCastle && t.tower.typeId === id)
@@ -427,15 +457,19 @@ function renderBuildDock() {
   const container = document.getElementById('buildButtonsContainer');
   const pf = state.factions[state.playerFaction];
   if (!pf) return;
-  container.innerHTML = TOWER_TYPES.map(t => `
-    <button data-tower="${t.id}" class="tower-btn relative flex flex-col items-center justify-center min-w-[64px] sm:min-w-[86px] px-1.5 sm:px-2 py-1 rounded-xl border-2 border-white/15 bg-slate-900/80 text-white">
-      <span class="absolute top-0.5 left-1 text-[9px] font-bold text-slate-400 hidden sm:inline">${t.key}</span>
-      <span class="tower-count absolute top-0.5 right-1 text-[9px] sm:text-[10px] font-extrabold px-1 rounded bg-slate-950/80 text-sky-200 tabular-nums">0/${MAX_TOWERS_PER_TYPE}</span>
-      <img src="${getBldgSpriteUrl(pf.key, t.id)}" alt="${t.shortName}" class="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow" />
-      <span class="text-[10px] sm:text-[11px] font-bold leading-tight whitespace-nowrap">${t.shortName}</span>
-      <span class="tower-cost text-[10px] sm:text-[11px] font-extrabold text-amber-300 tabular-nums">${t.cost}🪙</span>
-    </button>
-  `).join('');
+  container.innerHTML = TOWER_TYPES.map(raw => {
+    const t = getTowerSpecForFaction(raw.id, pf.key);
+    const maxCap = getMaxTowersForType(t.id);
+    return `
+      <button data-tower="${t.id}" class="tower-btn relative flex flex-col items-center justify-center min-w-0 px-0.5 sm:px-1.5 py-1 rounded-xl border-2 border-white/15 bg-slate-900/80 text-white overflow-hidden">
+        <span class="absolute top-0.5 left-1 text-[9px] font-bold text-slate-400 hidden sm:inline">${t.key}</span>
+        <span class="tower-count absolute top-0.5 right-0.5 sm:right-1 text-[8px] sm:text-[10px] font-extrabold px-1 rounded bg-slate-950/85 text-sky-200 tabular-nums">0/${maxCap}</span>
+        <img src="${getBldgSpriteUrl(pf.key, t.id)}" alt="${t.shortName}" class="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow mt-1 sm:mt-0" />
+        <span class="text-[9px] sm:text-[11px] font-bold leading-tight truncate max-w-full">${t.shortName}</span>
+        <span class="tower-cost text-[9px] sm:text-[11px] font-extrabold text-amber-300 tabular-nums leading-tight">${t.cost}🪙</span>
+      </button>
+    `;
+  }).join('');
 
   container.querySelectorAll('.tower-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -452,18 +486,23 @@ function updateInspector() {
   if (!tile || !tile.tower || tile.owner !== state.playerFaction || tile.tower.isCastle) {
     box.classList.add('hidden'); return;
   }
-  const spec = TOWER_TYPES.find(sp => sp.id === tile.tower.typeId);
   const f = state.factions[state.playerFaction];
-  const upgCost = getTowerUpgradeCost(tile.tower);
+  const spec = getTowerSpecForFaction(tile.tower.typeId, f.key);
+  const upgCost = getTowerUpgradeCost(tile.tower, f.key);
 
   document.getElementById('inspImg').src = getBldgSpriteUrl(f.key, tile.tower.typeId);
-  document.getElementById('inspName').textContent = `${spec ? spec.name : 'ป้อม'} Lv.${tile.tower.level}`;
-  document.getElementById('inspStats').textContent = spec && spec.incomeBonus
-    ? `HP ${Math.ceil(tile.tower.hp)}/${tile.tower.maxHp} • +${spec.incomeBonus * tile.tower.level}🪙/s`
-    : `HP ${Math.ceil(tile.tower.hp)}/${tile.tower.maxHp} • ${spec ? spec.desc : ''}`;
+  document.getElementById('inspName').textContent = `${spec ? spec.name : 'ป้อม'} Lv.${tile.tower.level}/${MAX_TOWER_LEVEL}`;
+  if (spec && spec.incomeBonus) {
+    document.getElementById('inspStats').textContent = `HP ${Math.ceil(tile.tower.hp)}/${tile.tower.maxHp} • +${spec.incomeBonus * tile.tower.level}🪙/s`;
+  } else if (spec && spec.isDefense) {
+    const effDmg = Math.round(spec.dmg * f.dmgMult * (1 + (tile.tower.level - 1) * 0.35));
+    document.getElementById('inspStats').textContent = `HP ${Math.ceil(tile.tower.hp)}/${tile.tower.maxHp} • ยิง ${effDmg} • ${spec.desc}`;
+  } else {
+    document.getElementById('inspStats').textContent = `HP ${Math.ceil(tile.tower.hp)}/${tile.tower.maxHp} • ${spec ? spec.desc : ''}`;
+  }
 
   const upgBtn = document.getElementById('upgradeTowerBtn');
-  if (tile.tower.level >= 3) { upgBtn.textContent = 'MAX LV'; upgBtn.disabled = true; }
+  if (tile.tower.level >= MAX_TOWER_LEVEL) { upgBtn.textContent = 'MAX LV'; upgBtn.disabled = true; }
   else { upgBtn.textContent = `อัปเกรด (${upgCost}🪙)`; upgBtn.disabled = f.gold < upgCost; }
   box.classList.remove('hidden');
 }
@@ -498,27 +537,28 @@ function updateHUD() {
 
   document.querySelectorAll('.tower-btn').forEach(btn => {
     const id = btn.dataset.tower;
-    const spec = TOWER_TYPES.find(t => t.id === id);
+    const spec = getTowerSpecForFaction(id, pf.key);
+    const maxCap = getMaxTowersForType(id);
     const count = getFactionTowerCountByType(state.playerFaction, id);
-    const isMaxed = count >= MAX_TOWERS_PER_TYPE;
+    const isMaxed = count >= maxCap;
 
     if (isMaxed && state.selectedBuildId === id) state.selectedBuildId = null;
     btn.classList.toggle('selected', state.selectedBuildId === id);
 
     const countEl = btn.querySelector('.tower-count');
     if (countEl) {
-      countEl.textContent = `${count}/${MAX_TOWERS_PER_TYPE}`;
-      countEl.className = `tower-count absolute top-0.5 right-1 text-[9px] sm:text-[10px] font-extrabold px-1 rounded bg-slate-950/85 tabular-nums ${isMaxed ? 'text-amber-300' : 'text-sky-200'}`;
+      countEl.textContent = `${count}/${maxCap}`;
+      countEl.className = `tower-count absolute top-0.5 right-0.5 sm:right-1 text-[8px] sm:text-[10px] font-extrabold px-1 rounded bg-slate-950/85 tabular-nums ${isMaxed ? 'text-amber-300' : 'text-sky-200'}`;
     }
 
     const costEl = btn.querySelector('.tower-cost');
     if (costEl && spec) {
       if (isMaxed) {
-        costEl.textContent = 'อัปเกรด ▲';
-        costEl.className = 'tower-cost text-[10px] sm:text-[11px] font-extrabold text-emerald-300 whitespace-nowrap';
+        costEl.textContent = 'อัปเกรด▲';
+        costEl.className = 'tower-cost text-[9px] sm:text-[11px] font-extrabold text-emerald-300 whitespace-nowrap leading-tight';
       } else {
         costEl.textContent = `${spec.cost}🪙`;
-        costEl.className = 'tower-cost text-[10px] sm:text-[11px] font-extrabold text-amber-300 tabular-nums';
+        costEl.className = 'tower-cost text-[9px] sm:text-[11px] font-extrabold text-amber-300 tabular-nums leading-tight';
       }
     }
 
@@ -635,16 +675,17 @@ function handleTapTile(clientX, clientY) {
 
   if (state.selectedBuildId) {
     if (tile.owner === state.playerFaction && !tile.tower && !tile.isVoid) {
-      if (getFactionTowerCountByType(state.playerFaction, state.selectedBuildId) >= MAX_TOWERS_PER_TYPE) {
+      const maxCap = getMaxTowersForType(state.selectedBuildId);
+      if (getFactionTowerCountByType(state.playerFaction, state.selectedBuildId) >= maxCap) {
         AudioFX.error();
-        addFloatingText(tile.wx, tile.wy - 0.3, `ครบ ${MAX_TOWERS_PER_TYPE} หลังแล้ว! แตะฐานเพื่ออัปเกรด`, '#fbbf24');
+        addFloatingText(tile.wx, tile.wy - 0.3, `ครบ ${maxCap} หลังแล้ว! แตะฐานเพื่ออัปเกรด`, '#fbbf24');
         state.selectedBuildId = null;
       } else {
         const ok = buildTower(tile, state.playerFaction, state.selectedBuildId);
         if (!ok) {
           AudioFX.error();
           addFloatingText(tile.wx, tile.wy - 0.3, 'ทรัพยากรไม่พอ!', '#fb7185');
-        } else if (getFactionTowerCountByType(state.playerFaction, state.selectedBuildId) >= MAX_TOWERS_PER_TYPE) {
+        } else if (getFactionTowerCountByType(state.playerFaction, state.selectedBuildId) >= maxCap) {
           state.selectedBuildId = null;
         }
       }
@@ -713,7 +754,7 @@ document.getElementById('changeFactionBtn').addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key >= '1' && e.key <= '5') {
+  if (e.key >= '1' && e.key <= '6') {
     const idx = Number(e.key) - 1;
     if (TOWER_TYPES[idx]) {
       selectBuildType(TOWER_TYPES[idx].id);

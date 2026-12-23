@@ -257,8 +257,8 @@ function initGame(autoStart = false) {
         level: 1,
         hp: Math.round(520 * f.hpMult),
         maxHp: Math.round(520 * f.hpMult),
-        spawnTimer: 1.5 + idx * 0.25,
-        spawnInterval: 5.2,
+        spawnTimer: 2.2 + idx * 0.3,
+        spawnInterval: 8.0,
         bounce: 0
       };
       // Claim immediate neighbors (7 starting tiles each)
@@ -327,18 +327,18 @@ function recalcTerritory() {
   });
 }
 
-function getTowerUpgradeCost(tower) {
-  const spec = TOWER_TYPES.find(t => t.id === tower.typeId);
+function getTowerUpgradeCost(tower, factionKey) {
+  const spec = getTowerSpecForFaction(tower.typeId, factionKey);
   if (!spec) return 999;
   return Math.round(spec.cost * (tower.level === 1 ? 1.25 : 1.9));
 }
 
 function buildTower(tile, factionId, towerTypeId) {
   const f = state.factions[factionId];
-  const spec = TOWER_TYPES.find(t => t.id === towerTypeId);
+  const spec = getTowerSpecForFaction(towerTypeId, f ? f.key : null);
   if (!tile || !f || !spec || !f.alive) return false;
   if (tile.isVoid || tile.owner !== factionId || tile.tower) return false;
-  if (getFactionTowerCountByType(factionId, towerTypeId) >= MAX_TOWERS_PER_TYPE) return false;
+  if (getFactionTowerCountByType(factionId, towerTypeId) >= getMaxTowersForType(towerTypeId)) return false;
   if (f.gold < spec.cost) return false;
 
   f.gold -= spec.cost;
@@ -352,6 +352,7 @@ function buildTower(tile, factionId, towerTypeId) {
     maxHp,
     spawnTimer: spec.spawnInterval > 0 ? 1.5 : 0,
     spawnInterval: spec.spawnInterval,
+    atkTimer: spec.isDefense ? 0.4 : 0,
     bounce: 1.0
   };
 
@@ -366,9 +367,9 @@ function buildTower(tile, factionId, towerTypeId) {
 
 function upgradeTower(tile, factionId) {
   if (!tile || !tile.tower || tile.tower.isCastle || tile.owner !== factionId) return false;
-  if (tile.tower.level >= 3) return false;
+  if (tile.tower.level >= MAX_TOWER_LEVEL) return false;
   const f = state.factions[factionId];
-  const cost = getTowerUpgradeCost(tile.tower);
+  const cost = getTowerUpgradeCost(tile.tower, f ? f.key : null);
   if (f.gold < cost) return false;
 
   f.gold -= cost;
@@ -390,7 +391,8 @@ function upgradeTower(tile, factionId) {
 
 function sellTower(tile, factionId) {
   if (!tile || !tile.tower || tile.tower.isCastle || tile.owner !== factionId) return false;
-  const spec = TOWER_TYPES.find(t => t.id === tile.tower.typeId);
+  const f = state.factions[factionId];
+  const spec = getTowerSpecForFaction(tile.tower.typeId, f ? f.key : null);
   const refund = Math.round((spec ? spec.cost : 40) * 0.55 * tile.tower.level);
   state.factions[factionId].gold += refund;
   tile.tower = null;
@@ -511,13 +513,13 @@ function updateAI(dt) {
     const ownedTiles = state.tiles.filter(t => t.owner === f.id && !t.isVoid);
     const emptyTiles = ownedTiles.filter(t => !t.tower);
     const myTowers = ownedTiles.filter(t => t.tower && !t.tower.isCastle);
-    const upgradable = myTowers.filter(t => t.tower.level < 3);
+    const upgradable = myTowers.filter(t => t.tower.level < MAX_TOWER_LEVEL);
 
     const typeCounts = {};
     for (const t of myTowers) {
       typeCounts[t.tower.typeId] = (typeCounts[t.tower.typeId] || 0) + 1;
     }
-    const canBuildType = (id) => (typeCounts[id] || 0) < MAX_TOWERS_PER_TYPE;
+    const canBuildType = (id) => (typeCounts[id] || 0) < getMaxTowersForType(id);
 
     const upgradeChance = myTowers.length >= 6 ? 0.58 : 0.42;
     if (myTowers.length >= 2 && upgradable.length > 0 && Math.random() < upgradeChance) {
@@ -527,14 +529,19 @@ function updateAI(dt) {
 
     let chosenId = null;
     if (emptyTiles.length > 0) {
+      const defSpec = getTowerSpecForFaction('defense', f.key);
       const roll = Math.random();
-      if (canBuildType('shrine') && (typeCounts.shrine || 0) < 2 && f.gold >= 70 && roll < 0.30) chosenId = 'shrine';
-      else if (canBuildType('siege') && f.gold >= 100 && roll < 0.25) chosenId = 'siege';
-      else if (canBuildType('archer') && f.gold >= 60 && roll < 0.55) chosenId = 'archer';
-      else if (canBuildType('scout') && f.gold >= 55 && roll < 0.78) chosenId = 'scout';
+      if (canBuildType('shrine') && (typeCounts.shrine || 0) < 2 && f.gold >= 70 && roll < 0.26) chosenId = 'shrine';
+      else if (canBuildType('defense') && myTowers.length >= 2 && f.gold >= defSpec.cost && roll < 0.44) chosenId = 'defense';
+      else if (canBuildType('siege') && f.gold >= 100 && roll < 0.56) chosenId = 'siege';
+      else if (canBuildType('archer') && f.gold >= 60 && roll < 0.72) chosenId = 'archer';
+      else if (canBuildType('scout') && f.gold >= 55 && roll < 0.86) chosenId = 'scout';
       else if (canBuildType('barracks') && f.gold >= 40) chosenId = 'barracks';
       else {
-        const fallback = TOWER_TYPES.filter(sp => canBuildType(sp.id) && f.gold >= sp.cost);
+        const fallback = TOWER_TYPES.filter(sp => {
+          const spF = getTowerSpecForFaction(sp.id, f.key);
+          return canBuildType(sp.id) && f.gold >= spF.cost;
+        });
         if (fallback.length > 0) chosenId = fallback[Math.floor(Math.random() * fallback.length)].id;
       }
     }
@@ -562,6 +569,7 @@ function updateAI(dt) {
       });
 
       if (chosenId === 'shrine') score += (8 - distCastle) * 2 - enemyNeighbors * 3;
+      else if (chosenId === 'defense') score += enemyNeighbors * 3.4 + (6 - Math.abs(distCastle - 2.5)) * 1.2;
       else score += enemyNeighbors * 2.4 + (7 - hexDist(t.q, t.r, 0, 0)) * 0.6;
 
       if (score > bestScore) { bestScore = score; bestTile = t; }
@@ -625,7 +633,7 @@ function updateSimulation(dt) {
         spawnUnit(t.owner, 'footman', t.wx, t.wy, 1);
       }
     } else {
-      const spec = TOWER_TYPES.find(sp => sp.id === t.tower.typeId);
+      const spec = getTowerSpecForFaction(t.tower.typeId, f.key);
       if (spec && spec.unitType) {
         const rateMult = 1 + (t.tower.level - 1) * 0.25;
         t.tower.spawnTimer -= simDt * rateMult;
@@ -633,6 +641,44 @@ function updateSimulation(dt) {
           t.tower.spawnTimer = spec.spawnInterval;
           for (let k = 0; k < spec.spawnCount; k++) {
             spawnUnit(t.owner, spec.unitType, t.wx, t.wy, t.tower.level);
+          }
+        }
+      } else if (spec && spec.isDefense) {
+        const fireRateMult = 1 + (t.tower.level - 1) * 0.18;
+        t.tower.atkTimer = (t.tower.atkTimer || 0) - simDt * fireRateMult;
+        if (t.tower.atkTimer <= 0) {
+          const range = spec.range + (t.tower.level - 1) * 0.25;
+          let bestTarget = null, bestDist = range;
+          for (let j = 0; j < state.units.length; j++) {
+            const u = state.units[j];
+            if (u.faction === t.owner || u.hp <= 0) continue;
+            const d = Math.hypot(u.wx - t.wx, u.wy - t.wy);
+            if (d <= bestDist) { bestDist = d; bestTarget = u; }
+          }
+          if (bestTarget) {
+            t.tower.atkTimer = spec.atkCd;
+            t.tower.bounce = Math.max(t.tower.bounce, 0.35);
+            const dmg = Math.round(spec.dmg * f.dmgMult * (1 + (t.tower.level - 1) * 0.35));
+            state.projectiles.push({
+              faction: t.owner,
+              wx: t.wx,
+              wy: t.wy - 0.32,
+              tx: bestTarget.wx,
+              ty: bestTarget.wy,
+              speed: spec.projSpeed,
+              dmg,
+              towerMult: 1,
+              color: spec.projColor,
+              radius: spec.projRadius,
+              aoe: spec.aoe || 0,
+              slowDur: spec.slowDur || 0,
+              targetUnit: bestTarget,
+              targetTile: null
+            });
+            spawnParticles(t.wx, t.wy - 0.32, spec.projColor, 3);
+            if (t.owner === state.playerFaction) AudioFX.shoot();
+          } else {
+            t.tower.atkTimer = 0.12;
           }
         }
       }
@@ -659,6 +705,7 @@ function updateSimulation(dt) {
     const curTile = state.tileMap.get(tileKey(curAxial.q, curAxial.r));
 
     if (u.boostTimer > 0) u.boostTimer = Math.max(0, u.boostTimer - simDt);
+    if (u.slowTimer > 0) u.slowTimer = Math.max(0, u.slowTimer - simDt);
     if (curTile && curTile.isBoostPad) {
       if (u.boostTimer <= 0.2) spawnParticles(u.wx, u.wy, '#38bdf8', 3);
       u.boostTimer = 2.6;
@@ -724,7 +771,7 @@ function updateSimulation(dt) {
 
       const dx = destX - u.wx, dy = destY - u.wy;
       const dist = Math.hypot(dx, dy);
-      const effSpeed = u.speed * (u.boostTimer > 0 ? 1.55 : 1.0);
+      const effSpeed = u.speed * (u.boostTimer > 0 ? 1.55 : 1.0) * (u.slowTimer > 0 ? 0.6 : 1.0);
       if (dist > 0.04) {
         const step = Math.min(dist, effSpeed * simDt);
         const nx = u.wx + (dx / dist) * step;
@@ -771,13 +818,29 @@ function updateSimulation(dt) {
 
   for (let i = state.projectiles.length - 1; i >= 0; i--) {
     const p = state.projectiles[i];
+    if (p.targetUnit && p.targetUnit.hp > 0) {
+      p.tx = p.targetUnit.wx;
+      p.ty = p.targetUnit.wy;
+    }
     const dx = p.tx - p.wx, dy = p.ty - p.wy;
     const dist = Math.hypot(dx, dy);
     const step = p.speed * simDt;
     if (dist <= step + 0.1) {
-      if (p.targetUnit && p.targetUnit.hp > 0) {
+      if (p.aoe > 0) {
+        spawnParticles(p.tx, p.ty, p.color, 9);
+        for (const other of state.units) {
+          if (other.faction !== p.faction && other.hp > 0) {
+            if (Math.hypot(other.wx - p.tx, other.wy - p.ty) <= p.aoe) {
+              other.hp -= p.dmg;
+              other.hitFlash = 1.0;
+              if (p.slowDur > 0) other.slowTimer = Math.max(other.slowTimer || 0, p.slowDur);
+            }
+          }
+        }
+      } else if (p.targetUnit && p.targetUnit.hp > 0) {
         p.targetUnit.hp -= p.dmg;
         p.targetUnit.hitFlash = 1.0;
+        if (p.slowDur > 0) p.targetUnit.slowTimer = Math.max(p.targetUnit.slowTimer || 0, p.slowDur);
         spawnParticles(p.tx, p.ty, p.color, 4);
       } else if (p.targetTile && p.targetTile.tower) {
         damageTower(p.targetTile, p.dmg * p.towerMult, p.faction);
