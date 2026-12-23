@@ -1,0 +1,18 @@
+{
+  "name": "Elemental Hex Conquest",
+  "short_name": "Han War",
+  "description": "Elemental Hex Conquest — 3-Faction Strategy Game",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#071d5e",
+  "theme_color": "#0b349c",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
