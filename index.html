@@ -95,35 +95,39 @@
   <canvas id="gameCanvas"></canvas>
 
   <!-- Unified Non-Overlapping Top HUD -->
-  <header class="fixed top-0 inset-x-0 z-20 p-2 sm:p-3 flex flex-col gap-1.5 pointer-events-none max-w-3xl mx-auto">
+  <header class="fixed top-0 inset-x-0 z-20 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-3 sm:pt-3 flex flex-col gap-1.5 pointer-events-none max-w-3xl mx-auto">
     <!-- Row 1: Year, Gold, and Controls -->
     <div class="flex items-center justify-between gap-1.5 pointer-events-auto">
-      <div class="flex items-center gap-1.5 min-w-0">
-        <div class="year-pill rounded-xl px-2.5 sm:px-3 py-1 flex items-baseline gap-1.5 shrink-0">
+      <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
+        <div class="year-pill rounded-xl px-2 sm:px-3 py-1 flex items-baseline gap-1 sm:gap-1.5 shrink-0">
           <span class="text-[10px] sm:text-xs font-bold tracking-wider text-amber-300">YR</span>
-          <span id="yearDisplay" class="text-sm sm:text-lg font-extrabold text-white tabular-nums">0</span>
+          <span id="yearDisplay" class="text-xs sm:text-lg font-extrabold text-white tabular-nums">0</span>
         </div>
-        <div class="hud-panel rounded-xl px-2.5 py-1 flex items-center gap-1.5 shrink-0">
-          <span class="text-amber-300 text-sm sm:text-base leading-none">🪙</span>
-          <span id="goldDisplay" class="text-sm sm:text-base font-extrabold text-amber-300 tabular-nums">120</span>
-          <span id="incomeDisplay" class="text-[10px] sm:text-xs text-sky-200 tabular-nums font-semibold">+8/s</span>
-        </div>
-        <div id="voidTimerBadge" class="hud-panel rounded-xl px-2 py-1 text-[10px] sm:text-xs font-semibold text-purple-200 hidden xs:flex items-center gap-1 shrink-0">
-          <span>✦ Void</span>
-          <span id="voidTargetYear" class="text-amber-300 font-bold">100</span>
+        <div class="hud-panel rounded-xl px-2 sm:px-2.5 py-1 flex items-center gap-1 sm:gap-1.5 min-w-0">
+          <span class="text-amber-300 text-xs sm:text-base leading-none shrink-0">🪙</span>
+          <span id="goldDisplay" class="text-xs sm:text-base font-extrabold text-amber-300 tabular-nums">120</span>
+          <span id="incomeDisplay" class="text-[10px] sm:text-xs text-sky-200 tabular-nums font-semibold truncate">+8/s</span>
         </div>
       </div>
 
       <div class="flex items-center gap-1 shrink-0">
-        <button id="pauseBtn" class="hud-panel hover:bg-slate-800/90 text-xs font-bold px-2.5 py-1.5 rounded-xl text-white transition" title="Pause / Resume (Space)">⏸</button>
-        <button id="speedBtn" class="hud-panel hover:bg-slate-800/90 text-xs font-bold px-2.5 py-1.5 rounded-xl text-sky-300 transition tabular-nums" title="Toggle Speed (F)">1x</button>
-        <button id="muteBtn" class="hud-panel hover:bg-slate-800/90 text-xs font-bold px-2 py-1.5 rounded-xl text-white transition" title="Toggle Sound (M)">🔊</button>
-        <button id="restartBtn" class="hud-panel hover:bg-slate-800/90 text-xs font-bold px-2 py-1.5 rounded-xl text-rose-300 transition" title="Restart">↻</button>
+        <button id="pauseBtn" class="hud-panel hover:bg-slate-800/90 text-xs font-bold h-7 sm:h-8 min-w-[30px] sm:min-w-[34px] px-1.5 sm:px-2.5 rounded-xl text-white flex items-center justify-center transition" title="Pause / Resume (Space)">⏸</button>
+        <button id="speedBtn" class="hud-panel hover:bg-slate-800/90 text-[11px] sm:text-xs font-bold h-7 sm:h-8 min-w-[38px] sm:min-w-[44px] px-1.5 sm:px-2.5 rounded-xl text-sky-300 flex items-center justify-center transition tabular-nums" title="Toggle Speed (F)">1x</button>
+        <button id="muteBtn" class="hud-panel hover:bg-slate-800/90 text-xs font-bold h-7 sm:h-8 min-w-[30px] sm:min-w-[34px] px-1.5 sm:px-2 rounded-xl text-white flex items-center justify-center transition" title="Toggle Sound (M)">🔊</button>
+        <button id="restartBtn" class="hud-panel hover:bg-slate-800/90 text-xs font-bold h-7 sm:h-8 min-w-[30px] sm:min-w-[34px] px-1.5 sm:px-2 rounded-xl text-rose-300 flex items-center justify-center transition" title="Restart">↻</button>
       </div>
     </div>
 
     <!-- Row 2: 3-Faction Territory Strip (Zero Overlap on Mobile & Desktop) -->
     <div id="leaderboardList" class="grid grid-cols-3 gap-1.5 pointer-events-auto"></div>
+
+    <!-- Row 3: Compact Stage / Void Status Pill (Centered, Zero Overlap) -->
+    <div class="flex justify-center pointer-events-none">
+      <div id="voidTimerBadge" class="hud-panel rounded-full px-3 py-0.5 text-[10px] sm:text-xs font-semibold text-purple-200 hidden items-center gap-1.5">
+        <span>✦ Void</span>
+        <span id="voidTargetYear" class="text-amber-300 font-bold">100</span>
+      </div>
+    </div>
   </header>
 
   <!-- Right-Side Camera Controls (Zoom + Re-center) -->
@@ -134,7 +138,7 @@
   </div>
 
   <!-- Dramatic Event Banner -->
-  <div id="eventBanner" class="fixed inset-x-0 top-28 sm:top-32 z-20 flex flex-col items-center justify-center pointer-events-none opacity-0 transition-opacity duration-500 px-3">
+  <div id="eventBanner" class="fixed inset-x-0 top-32 sm:top-36 z-20 flex flex-col items-center justify-center pointer-events-none opacity-0 transition-opacity duration-500 px-3">
     <div id="eventBannerTitle" class="event-banner-text text-2xl sm:text-5xl font-extrabold text-white text-center uppercase">
       THE VOID IS GONE
     </div>
@@ -163,8 +167,8 @@
 
   <!-- Bottom Build Dock (Elevated safely above mobile nav bar) -->
   <div class="fixed bottom-4 sm:bottom-3 inset-x-0 z-20 flex flex-col items-center pointer-events-none px-2">
-    <div class="mb-1 px-2.5 py-0.5 rounded-full bg-slate-950/70 border border-white/15 text-[10px] sm:text-[11px] text-sky-100 font-medium">
-      ลากเพื่อเลื่อนแผนที่ • แตะพื้นที่สีเราเพื่อสร้างป้อม • เป้าหมายยึด 75%
+    <div class="mb-1 px-2.5 py-0.5 rounded-full bg-slate-950/70 border border-white/15 text-[10px] sm:text-[11px] text-sky-100 font-medium text-center">
+      สร้างได้แบบละสูงสุด 3 หลัง • แตะฐานเพื่ออัปเกรด • เป้าหมายยึด 75%
     </div>
     <div class="hud-panel rounded-2xl p-1.5 flex items-center gap-1 sm:gap-1.5 max-w-full overflow-x-auto no-scrollbar pointer-events-auto">
       <div id="buildButtonsContainer" class="flex items-center gap-1 sm:gap-1.5"></div>
@@ -360,6 +364,7 @@
       const MAP_RADIUS = 7; // 169 lush hex tiles — big pannable world!
       const VOID_OPEN_YEAR = 100;
       const WIN_PERCENT = 75;
+      const MAX_TOWERS_PER_TYPE = 3;
       const BASE_HEX_SIZE = 44;
       const ISO_SCALE_Y = 0.66;
       const SPEED_STEPS = [0.5, 1, 1.5, 2];
@@ -682,11 +687,11 @@
         updateInspector();
         updateHUD();
         const vBadge = document.getElementById('voidTimerBadge');
+        vBadge.classList.remove('hidden');
+        vBadge.classList.add('inline-flex');
         if (state.stageId === 1) {
-          vBadge.classList.remove('hidden');
-          vBadge.innerHTML = '<span>✦ Void</span> <span id="voidTargetYear" class="text-amber-300 font-bold">100</span>';
+          vBadge.innerHTML = '<span>✦ Void เปิดปี</span> <span id="voidTargetYear" class="text-amber-300 font-bold">100</span>';
         } else {
-          vBadge.classList.remove('hidden');
           vBadge.innerHTML = '<span>☁️ ด่าน 2: ป้อมนภา</span>';
         }
         document.getElementById('pauseBtn').textContent = '⏸';
@@ -696,6 +701,16 @@
       // =========================================================
       // 6. TERRITORY & BUILDING LOGIC
       // =========================================================
+      function getFactionTowerCountByType(factionId, towerTypeId) {
+        let count = 0;
+        for (const t of state.tiles) {
+          if (t.owner === factionId && t.tower && !t.tower.isCastle && t.tower.typeId === towerTypeId) {
+            count++;
+          }
+        }
+        return count;
+      }
+
       function recalcTerritory() {
         const n = state.factions.length;
         const counts = new Array(n).fill(0);
@@ -735,6 +750,7 @@
         const spec = TOWER_TYPES.find(t => t.id === towerTypeId);
         if (!tile || !f || !spec || !f.alive) return false;
         if (tile.isVoid || tile.owner !== factionId || tile.tower) return false;
+        if (getFactionTowerCountByType(factionId, towerTypeId) >= MAX_TOWERS_PER_TYPE) return false;
         if (f.gold < spec.cost) return false;
 
         f.gold -= spec.cost;
@@ -907,26 +923,41 @@
           const ownedTiles = state.tiles.filter(t => t.owner === f.id && !t.isVoid);
           const emptyTiles = ownedTiles.filter(t => !t.tower);
           const myTowers = ownedTiles.filter(t => t.tower && !t.tower.isCastle);
+          const upgradable = myTowers.filter(t => t.tower.level < 3);
 
-          if (myTowers.length >= 3 && Math.random() < 0.38) {
-            const upgradable = myTowers.filter(t => t.tower.level < 3);
-            if (upgradable.length > 0) {
-              const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
-              if (upgradeTower(pick, f.id)) continue;
+          const typeCounts = {};
+          for (const t of myTowers) {
+            typeCounts[t.tower.typeId] = (typeCounts[t.tower.typeId] || 0) + 1;
+          }
+          const canBuildType = (id) => (typeCounts[id] || 0) < MAX_TOWERS_PER_TYPE;
+
+          const upgradeChance = myTowers.length >= 6 ? 0.58 : 0.42;
+          if (myTowers.length >= 2 && upgradable.length > 0 && Math.random() < upgradeChance) {
+            const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+            if (upgradeTower(pick, f.id)) continue;
+          }
+
+          let chosenId = null;
+          if (emptyTiles.length > 0) {
+            const roll = Math.random();
+            if (canBuildType('shrine') && (typeCounts.shrine || 0) < 2 && f.gold >= 70 && roll < 0.30) chosenId = 'shrine';
+            else if (canBuildType('siege') && f.gold >= 100 && roll < 0.25) chosenId = 'siege';
+            else if (canBuildType('archer') && f.gold >= 60 && roll < 0.55) chosenId = 'archer';
+            else if (canBuildType('scout') && f.gold >= 55 && roll < 0.78) chosenId = 'scout';
+            else if (canBuildType('barracks') && f.gold >= 40) chosenId = 'barracks';
+            else {
+              const fallback = TOWER_TYPES.filter(sp => canBuildType(sp.id) && f.gold >= sp.cost);
+              if (fallback.length > 0) chosenId = fallback[Math.floor(Math.random() * fallback.length)].id;
             }
           }
 
-          if (emptyTiles.length === 0) continue;
-
-          const shrines = myTowers.filter(t => t.tower.typeId === 'shrine').length;
-          let chosenId = 'barracks';
-          const roll = Math.random();
-          if (shrines < 2 && f.gold >= 70 && roll < 0.30) chosenId = 'shrine';
-          else if (f.gold >= 100 && roll < 0.25) chosenId = 'siege';
-          else if (f.gold >= 60 && roll < 0.55) chosenId = 'archer';
-          else if (f.gold >= 55 && roll < 0.78) chosenId = 'scout';
-          else if (f.gold >= 40) chosenId = 'barracks';
-          else continue;
+          if (!chosenId) {
+            if (upgradable.length > 0) {
+              const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+              upgradeTower(pick, f.id);
+            }
+            continue;
+          }
 
           const castle = ownedTiles.find(t => t.tower && t.tower.isCastle);
           let bestTile = emptyTiles[0], bestScore = -9999;
@@ -968,7 +999,9 @@
               spawnParticles(t.wx, t.wy, '#38bdf8', 12);
             }
           }
-          document.getElementById('voidTimerBadge').classList.add('hidden');
+          const vBadge = document.getElementById('voidTimerBadge');
+          vBadge.classList.add('hidden');
+          vBadge.classList.remove('inline-flex');
           showBanner('THE VOID IS GONE', 'พื้นที่กลางเกาะเปิดออกแล้ว! ยึดคริสตัลกลางรับโบนัส +20 🪙/วินาที', 4.5);
           AudioFX.event();
           recalcTerritory();
@@ -1693,6 +1726,27 @@
         document.getElementById('aiCountBadge').textContent = `เลือกแล้ว ${lobby.aiMasterIds.length}/2`;
       }
 
+      function selectBuildType(id) {
+        const count = getFactionTowerCountByType(state.playerFaction, id);
+        if (count >= MAX_TOWERS_PER_TYPE) {
+          state.selectedBuildId = null;
+          const owned = state.tiles
+            .filter(t => t.owner === state.playerFaction && t.tower && !t.tower.isCastle && t.tower.typeId === id)
+            .sort((a, b) => a.tower.level - b.tower.level);
+          if (owned.length > 0) {
+            const curIdx = owned.findIndex(t => t.key === state.selectedTileKey);
+            const nextTile = owned[(curIdx + 1) % owned.length];
+            state.selectedTileKey = nextTile.key;
+            updateInspector();
+          }
+          updateHUD();
+          return;
+        }
+        state.selectedBuildId = state.selectedBuildId === id ? null : id;
+        if (state.selectedBuildId) { state.selectedTileKey = null; updateInspector(); }
+        updateHUD();
+      }
+
       function renderBuildDock() {
         const container = document.getElementById('buildButtonsContainer');
         const pf = state.factions[state.playerFaction];
@@ -1700,19 +1754,17 @@
         container.innerHTML = TOWER_TYPES.map(t => `
           <button data-tower="${t.id}" class="tower-btn relative flex flex-col items-center justify-center min-w-[64px] sm:min-w-[86px] px-1.5 sm:px-2 py-1 rounded-xl border-2 border-white/15 bg-slate-900/80 text-white">
             <span class="absolute top-0.5 left-1 text-[9px] font-bold text-slate-400 hidden sm:inline">${t.key}</span>
+            <span class="tower-count absolute top-0.5 right-1 text-[9px] sm:text-[10px] font-extrabold px-1 rounded bg-slate-950/80 text-sky-200 tabular-nums">0/${MAX_TOWERS_PER_TYPE}</span>
             <img src="${getBldgSpriteUrl(pf.key, t.id)}" alt="${t.shortName}" class="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow" />
             <span class="text-[10px] sm:text-[11px] font-bold leading-tight whitespace-nowrap">${t.shortName}</span>
-            <span class="text-[10px] sm:text-[11px] font-extrabold text-amber-300 tabular-nums">${t.cost}🪙</span>
+            <span class="tower-cost text-[10px] sm:text-[11px] font-extrabold text-amber-300 tabular-nums">${t.cost}🪙</span>
           </button>
         `).join('');
 
         container.querySelectorAll('.tower-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             AudioFX.unlock();
-            const id = btn.dataset.tower;
-            state.selectedBuildId = state.selectedBuildId === id ? null : id;
-            if (state.selectedBuildId) { state.selectedTileKey = null; updateInspector(); }
-            updateHUD();
+            selectBuildType(btn.dataset.tower);
           });
         });
       }
@@ -1771,8 +1823,30 @@
         document.querySelectorAll('.tower-btn').forEach(btn => {
           const id = btn.dataset.tower;
           const spec = TOWER_TYPES.find(t => t.id === id);
+          const count = getFactionTowerCountByType(state.playerFaction, id);
+          const isMaxed = count >= MAX_TOWERS_PER_TYPE;
+
+          if (isMaxed && state.selectedBuildId === id) state.selectedBuildId = null;
           btn.classList.toggle('selected', state.selectedBuildId === id);
-          if (spec) btn.style.opacity = pf.gold >= spec.cost ? '1' : '0.5';
+
+          const countEl = btn.querySelector('.tower-count');
+          if (countEl) {
+            countEl.textContent = `${count}/${MAX_TOWERS_PER_TYPE}`;
+            countEl.className = `tower-count absolute top-0.5 right-1 text-[9px] sm:text-[10px] font-extrabold px-1 rounded bg-slate-950/85 tabular-nums ${isMaxed ? 'text-amber-300' : 'text-sky-200'}`;
+          }
+
+          const costEl = btn.querySelector('.tower-cost');
+          if (costEl && spec) {
+            if (isMaxed) {
+              costEl.textContent = 'อัปเกรด ▲';
+              costEl.className = 'tower-cost text-[10px] sm:text-[11px] font-extrabold text-emerald-300 whitespace-nowrap';
+            } else {
+              costEl.textContent = `${spec.cost}🪙`;
+              costEl.className = 'tower-cost text-[10px] sm:text-[11px] font-extrabold text-amber-300 tabular-nums';
+            }
+          }
+
+          if (spec) btn.style.opacity = isMaxed ? '0.92' : (pf.gold >= spec.cost ? '1' : '0.5');
         });
 
         if (state.selectedTileKey) updateInspector();
@@ -1885,8 +1959,19 @@
 
         if (state.selectedBuildId) {
           if (tile.owner === state.playerFaction && !tile.tower && !tile.isVoid) {
-            const ok = buildTower(tile, state.playerFaction, state.selectedBuildId);
-            if (!ok) { AudioFX.error(); addFloatingText(tile.wx, tile.wy - 0.3, 'ทรัพยากรไม่พอ!', '#fb7185'); }
+            if (getFactionTowerCountByType(state.playerFaction, state.selectedBuildId) >= MAX_TOWERS_PER_TYPE) {
+              AudioFX.error();
+              addFloatingText(tile.wx, tile.wy - 0.3, `ครบ ${MAX_TOWERS_PER_TYPE} หลังแล้ว! แตะฐานเพื่ออัปเกรด`, '#fbbf24');
+              state.selectedBuildId = null;
+            } else {
+              const ok = buildTower(tile, state.playerFaction, state.selectedBuildId);
+              if (!ok) {
+                AudioFX.error();
+                addFloatingText(tile.wx, tile.wy - 0.3, 'ทรัพยากรไม่พอ!', '#fb7185');
+              } else if (getFactionTowerCountByType(state.playerFaction, state.selectedBuildId) >= MAX_TOWERS_PER_TYPE) {
+                state.selectedBuildId = null;
+              }
+            }
           } else {
             AudioFX.error();
             addFloatingText(tile.wx, tile.wy - 0.3, tile.isVoid ? 'The Void ยังปิดอยู่' : 'วางได้เฉพาะพื้นที่ฝ่ายเรา', '#fb7185');
@@ -1955,8 +2040,7 @@
         if (e.key >= '1' && e.key <= '5') {
           const idx = Number(e.key) - 1;
           if (TOWER_TYPES[idx]) {
-            state.selectedBuildId = TOWER_TYPES[idx].id;
-            state.selectedTileKey = null; updateInspector(); updateHUD();
+            selectBuildType(TOWER_TYPES[idx].id);
           }
         } else if (e.key === 'Escape') {
           state.selectedBuildId = null; state.selectedTileKey = null; updateInspector(); updateHUD();
