@@ -1,0 +1,911 @@
+// =========================================================
+// 3. CAMERA & GAME STATE
+// =========================================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let width = window.innerWidth;
+let height = window.innerHeight;
+
+const cam = {
+  x: 0, // world-space offset in pixels (at zoom=1)
+  y: 0,
+  zoom: 1.0,
+  minZoom: 0.48,
+  maxZoom: 1.85
+};
+
+const STAGES = [
+  {
+    id: 1,
+    name: 'ด่าน 1: เกาะ The Void',
+    shortDesc: 'เกาะใหญ่ 169 ช่อง • The Void เปิด Year 100',
+    badge: '🌋 เกาะวงกลม'
+  },
+  {
+    id: 2,
+    name: 'ด่าน 2: หมู่เกาะป้อมนภา',
+    shortDesc: '3 เกาะแยก • สะพานคอขวด + แท่นลมเร่งสปีด',
+    badge: '☁️ สะพานนภา'
+  }
+];
+
+// Pre-match lobby selection: stage + 1 player + 2 AI from ALL_FACTIONS
+let lobby = {
+  stageId: 1,
+  playerMasterId: 0,      // Earth
+  aiMasterIds: [1, 2]     // Fire, Water
+};
+
+let state = {
+  stageId: 1,
+  started: false,
+  paused: false,
+  gameOver: false,
+  speed: 1,
+  playerFaction: 0, // index 0 in state.factions (always slot 0!)
+  year: 0,
+  voidOpen: false,
+  tiles: [],
+  tileMap: new Map(),
+  factions: [], // 3 active factions
+  units: [],
+  projectiles: [],
+  particles: [],
+  floatingTexts: [],
+  selectedBuildId: 'barracks',
+  selectedTileKey: null,
+  hoverTileKey: null,
+  bannerTimer: 0,
+  lastTime: 0,
+  ringPhase: 0,
+  uiSyncTimer: 0,
+  nextUnitId: 1
+};
+
+// =========================================================
+// 4. HEX MATH & CAMERA PROJECTION
+// =========================================================
+function tileKey(q, r) { return `${q},${r}`; }
+function hexDist(q1, r1, q2, r2) {
+  const s1 = -q1 - r1, s2 = -q2 - r2;
+  return Math.max(Math.abs(q1 - q2), Math.abs(r1 - r2), Math.abs(s1 - s2));
+}
+function axialToWorld(q, r) {
+  return { x: Math.sqrt(3) * (q + r / 2), y: 1.5 * r };
+}
+function currentHexSize() {
+  return BASE_HEX_SIZE * cam.zoom;
+}
+function worldToScreen(wx, wy) {
+  const hs = currentHexSize();
+  return {
+    x: width / 2 + (wx * BASE_HEX_SIZE - cam.x) * cam.zoom,
+    y: height / 2 + (wy * BASE_HEX_SIZE * ISO_SCALE_Y - cam.y) * cam.zoom
+  };
+}
+function screenToWorld(sx, sy) {
+  const wxPx = (sx - width / 2) / cam.zoom + cam.x;
+  const wyPx = (sy - height / 2) / cam.zoom + cam.y;
+  return {
+    x: wxPx / BASE_HEX_SIZE,
+    y: wyPx / (BASE_HEX_SIZE * ISO_SCALE_Y)
+  };
+}
+function worldToAxial(wx, wy) {
+  const qf = (Math.sqrt(3) / 3 * wx - 1 / 3 * wy);
+  const rf = (2 / 3 * wy);
+  const sf = -qf - rf;
+  let q = Math.round(qf), r = Math.round(rf), s = Math.round(sf);
+  const dq = Math.abs(q - qf), dr = Math.abs(r - rf), ds = Math.abs(s - sf);
+  if (dq > dr && dq > ds) q = -r - s;
+  else if (dr > ds) r = -q - s;
+  return { q, r };
+}
+function clampCamera() {
+  const maxPanX = MAP_RADIUS * 1.85 * BASE_HEX_SIZE;
+  const maxPanY = MAP_RADIUS * 1.55 * BASE_HEX_SIZE * ISO_SCALE_Y;
+  cam.x = Math.max(-maxPanX, Math.min(maxPanX, cam.x));
+  cam.y = Math.max(-maxPanY, Math.min(maxPanY, cam.y));
+  cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom));
+}
+function centerOnPlayerCastle(smoothZoom = false) {
+  const sp = TRIANGLE_SPAWNS[0];
+  const w = axialToWorld(sp.q, sp.r);
+  // Slightly bias toward center so player sees both their castle & frontline
+  cam.x = w.x * BASE_HEX_SIZE * 0.55;
+  cam.y = w.y * BASE_HEX_SIZE * ISO_SCALE_Y * 0.55;
+  if (smoothZoom) {
+    cam.zoom = width < 640 ? 0.78 : 0.92;
+  }
+  clampCamera();
+}
+
+const HEX_DIRS = [
+  { q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: -1 },
+  { q: -1, r: 0 }, { q: -1, r: 1 }, { q: 0, r: 1 }
+];
+
+// =========================================================
+// 5. INITIALIZE / RESET 3-FACTION MATCH
+// =========================================================
+function initGame(autoStart = false) {
+  const activeMasterIds = [lobby.playerMasterId, lobby.aiMasterIds[0], lobby.aiMasterIds[1]];
+
+  state.playerFaction = 0;
+  state.started = autoStart;
+  state.paused = false;
+  state.gameOver = false;
+  state.year = 0;
+  state.voidOpen = false;
+  state.tiles = [];
+  state.tileMap = new Map();
+  state.units = [];
+  state.projectiles = [];
+  state.particles = [];
+  state.floatingTexts = [];
+  state.selectedTileKey = null;
+  state.bannerTimer = 0;
+
+  state.factions = activeMasterIds.map((mId, idx) => {
+    const base = ALL_FACTIONS[mId];
+    return {
+      ...base,
+      id: idx,
+      startAxial: TRIANGLE_SPAWNS[idx],
+      gold: 120,
+      income: 8,
+      alive: true,
+      tilesOwned: 0,
+      percent: 0,
+      unitsSpawned: 0,
+      towersBuilt: 0,
+      aiTimer: 2.2 + Math.random() * 1.8
+    };
+  });
+
+  state.stageId = lobby.stageId;
+
+  if (state.stageId === 1) {
+    // Stage 1: Circular Floating Island (169 tiles) with Center Void
+    for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
+      const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
+      const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
+      for (let r = r1; r <= r2; r++) {
+        const distCenter = hexDist(q, r, 0, 0);
+        const pos = axialToWorld(q, r);
+        const tile = {
+          q, r, key: tileKey(q, r), wx: pos.x, wy: pos.y,
+          owner: -1, isVoid: distCenter <= 1, isGoldNode: distCenter === 0,
+          isBridge: false, isCitadel: false, isBoostPad: false,
+          tower: null, decoSeed: Math.abs((q * 73 + r * 31) % 100) / 100, captureAnim: 0
+        };
+        state.tiles.push(tile);
+        state.tileMap.set(tile.key, tile);
+      }
+    }
+  } else {
+    // Stage 2: Sky Citadel Archipelago (3 Home Islands + Golden Center + 6 Stone Bridges + Wind Boost Pads)
+    state.voidOpen = true; // Center Sky Citadel is open immediately!
+    const kindMap = new Map();
+    for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
+      const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
+      const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
+      for (let r = r1; r <= r2; r++) {
+        const dCenter = hexDist(q, r, 0, 0);
+        const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
+        if (dCenter <= 1) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
+        else if (Math.min(...dSpawns) <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
+      }
+    }
+    // 3 Inner Bridges (each spawn -> center) + Wind Boost Pad at bridge entry
+    const boostKeys = new Set();
+    TRIANGLE_SPAWNS.forEach(sp => {
+      for (let step = 1; step < 5; step++) {
+        const bq = Math.round(sp.q * step / 5);
+        const br = Math.round(sp.r * step / 5);
+        const k = tileKey(bq, br);
+        if (!kindMap.has(k)) {
+          kindMap.set(k, { q: bq, r: br, kind: 'bridge' });
+          if (step === 2) boostKeys.add(k);
+        }
+      }
+    });
+    // 3 Outer Bridges connecting pairs of home islands
+    const pairs = [[TRIANGLE_SPAWNS[0], TRIANGLE_SPAWNS[1]], [TRIANGLE_SPAWNS[1], TRIANGLE_SPAWNS[2]], [TRIANGLE_SPAWNS[2], TRIANGLE_SPAWNS[0]]];
+    pairs.forEach(([a, b]) => {
+      const dist = hexDist(a.q, a.r, b.q, b.r);
+      for (let step = 1; step < dist; step++) {
+        const t = step / dist;
+        const qf = a.q + (b.q - a.q) * t;
+        const rf = a.r + (b.r - a.r) * t;
+        const sf = -qf - rf;
+        let rq = Math.round(qf), rr = Math.round(rf), rs = Math.round(sf);
+        const dq = Math.abs(rq - qf), dr = Math.abs(rr - rf), ds = Math.abs(rs - sf);
+        if (dq > dr && dq > ds) rq = -rr - rs;
+        else if (dr > ds) rr = -rq - rs;
+        const k = tileKey(rq, rr);
+        if (!kindMap.has(k)) kindMap.set(k, { q: rq, r: rr, kind: 'bridge' });
+      }
+    });
+
+    for (const entry of kindMap.values()) {
+      const { q, r, kind } = entry;
+      const pos = axialToWorld(q, r);
+      const tile = {
+        q, r, key: tileKey(q, r), wx: pos.x, wy: pos.y,
+        owner: -1, isVoid: false,
+        isGoldNode: q === 0 && r === 0,
+        isBridge: kind === 'bridge',
+        isCitadel: kind === 'citadel',
+        isBoostPad: boostKeys.has(tileKey(q, r)),
+        tower: null, decoSeed: Math.abs((q * 73 + r * 31) % 100) / 100, captureAnim: 0
+      };
+      state.tiles.push(tile);
+      state.tileMap.set(tile.key, tile);
+    }
+  }
+
+  // Place 3 Main Castles + initial territory ring
+  state.factions.forEach((f, idx) => {
+    const cTile = state.tileMap.get(tileKey(f.startAxial.q, f.startAxial.r));
+    if (cTile) {
+      cTile.owner = idx;
+      cTile.isVoid = false;
+      cTile.tower = {
+        typeId: 'castle',
+        isCastle: true,
+        level: 1,
+        hp: Math.round(520 * f.hpMult),
+        maxHp: Math.round(520 * f.hpMult),
+        spawnTimer: 1.5 + idx * 0.25,
+        spawnInterval: 5.2,
+        bounce: 0
+      };
+      // Claim immediate neighbors (7 starting tiles each)
+      HEX_DIRS.forEach(d => {
+        const nt = state.tileMap.get(tileKey(cTile.q + d.q, cTile.r + d.r));
+        if (nt && !nt.isVoid) nt.owner = idx;
+      });
+    }
+  });
+
+  centerOnPlayerCastle(true);
+  recalcTerritory();
+  renderBuildDock();
+  updateInspector();
+  updateHUD();
+  const vBadge = document.getElementById('voidTimerBadge');
+  vBadge.classList.remove('hidden');
+  vBadge.classList.add('inline-flex');
+  if (state.stageId === 1) {
+    vBadge.innerHTML = '<span>✦ Void เปิดปี</span> <span id="voidTargetYear" class="text-amber-300 font-bold">100</span>';
+  } else {
+    vBadge.innerHTML = '<span>☁️ ด่าน 2: ป้อมนภา</span>';
+  }
+  document.getElementById('pauseBtn').textContent = '⏸';
+  document.getElementById('gameOverModal').classList.add('hidden');
+}
+
+// =========================================================
+// 6. TERRITORY & BUILDING LOGIC
+// =========================================================
+function getFactionTowerCountByType(factionId, towerTypeId) {
+  let count = 0;
+  for (const t of state.tiles) {
+    if (t.owner === factionId && t.tower && !t.tower.isCastle && t.tower.typeId === towerTypeId) {
+      count++;
+    }
+  }
+  return count;
+}
+
+function recalcTerritory() {
+  const n = state.factions.length;
+  const counts = new Array(n).fill(0);
+  const shrineIncomes = new Array(n).fill(0);
+  const voidBonus = new Array(n).fill(0);
+  let totalClaimable = 0;
+
+  for (const t of state.tiles) {
+    if (!t.isVoid) {
+      totalClaimable++;
+      if (t.owner >= 0 && t.owner < n) {
+        counts[t.owner]++;
+        if (t.isGoldNode) voidBonus[t.owner] += 20;
+        else if (hexDist(t.q, t.r, 0, 0) === 1 && state.voidOpen) voidBonus[t.owner] += 3;
+      }
+    }
+    if (t.tower && t.owner >= 0 && t.owner < n && t.tower.typeId === 'shrine') {
+      shrineIncomes[t.owner] += 6 * t.tower.level;
+    }
+  }
+
+  state.factions.forEach((f, idx) => {
+    f.tilesOwned = counts[idx];
+    f.percent = totalClaimable > 0 ? Math.round((counts[idx] / totalClaimable) * 100) : 0;
+    f.income = f.alive ? (4 + counts[idx] * 0.45 + shrineIncomes[idx] + voidBonus[idx]) : 0;
+  });
+}
+
+function getTowerUpgradeCost(tower) {
+  const spec = TOWER_TYPES.find(t => t.id === tower.typeId);
+  if (!spec) return 999;
+  return Math.round(spec.cost * (tower.level === 1 ? 1.25 : 1.9));
+}
+
+function buildTower(tile, factionId, towerTypeId) {
+  const f = state.factions[factionId];
+  const spec = TOWER_TYPES.find(t => t.id === towerTypeId);
+  if (!tile || !f || !spec || !f.alive) return false;
+  if (tile.isVoid || tile.owner !== factionId || tile.tower) return false;
+  if (getFactionTowerCountByType(factionId, towerTypeId) >= MAX_TOWERS_PER_TYPE) return false;
+  if (f.gold < spec.cost) return false;
+
+  f.gold -= spec.cost;
+  f.towersBuilt++;
+  const maxHp = Math.round(spec.hp * f.hpMult);
+  tile.tower = {
+    typeId: spec.id,
+    isCastle: false,
+    level: 1,
+    hp: maxHp,
+    maxHp,
+    spawnTimer: spec.spawnInterval > 0 ? 1.5 : 0,
+    spawnInterval: spec.spawnInterval,
+    bounce: 1.0
+  };
+
+  spawnParticles(tile.wx, tile.wy, f.colorLight, 10);
+  if (factionId === state.playerFaction) {
+    AudioFX.build();
+    addFloatingText(tile.wx, tile.wy - 0.35, `-${spec.cost}🪙`, '#ffd54f');
+  }
+  recalcTerritory();
+  return true;
+}
+
+function upgradeTower(tile, factionId) {
+  if (!tile || !tile.tower || tile.tower.isCastle || tile.owner !== factionId) return false;
+  if (tile.tower.level >= 3) return false;
+  const f = state.factions[factionId];
+  const cost = getTowerUpgradeCost(tile.tower);
+  if (f.gold < cost) return false;
+
+  f.gold -= cost;
+  tile.tower.level++;
+  const oldMax = tile.tower.maxHp;
+  tile.tower.maxHp = Math.round(oldMax * 1.38);
+  tile.tower.hp += (tile.tower.maxHp - oldMax);
+  tile.tower.bounce = 1.0;
+
+  spawnParticles(tile.wx, tile.wy, '#ffd54f', 14);
+  if (factionId === state.playerFaction) {
+    AudioFX.upgrade();
+    addFloatingText(tile.wx, tile.wy - 0.4, `LV.${tile.tower.level}!`, '#ffd54f');
+  }
+  recalcTerritory();
+  updateInspector();
+  return true;
+}
+
+function sellTower(tile, factionId) {
+  if (!tile || !tile.tower || tile.tower.isCastle || tile.owner !== factionId) return false;
+  const spec = TOWER_TYPES.find(t => t.id === tile.tower.typeId);
+  const refund = Math.round((spec ? spec.cost : 40) * 0.55 * tile.tower.level);
+  state.factions[factionId].gold += refund;
+  tile.tower = null;
+  spawnParticles(tile.wx, tile.wy, '#ffffff', 8);
+  if (factionId === state.playerFaction) {
+    AudioFX.capture();
+    addFloatingText(tile.wx, tile.wy - 0.3, `+${refund}🪙`, '#86efac');
+  }
+  state.selectedTileKey = null;
+  recalcTerritory();
+  updateInspector();
+  return true;
+}
+
+// =========================================================
+// 7. UNIT SPAWNING, AI & COMBAT
+// =========================================================
+function findNextStepTile(startTile, goalTile) {
+  if (!startTile || !goalTile || startTile.key === goalTile.key) return goalTile;
+  const visited = new Set([startTile.key]);
+  const queue = [];
+  for (const d of HEX_DIRS) {
+    const nk = tileKey(startTile.q + d.q, startTile.r + d.r);
+    const nt = state.tileMap.get(nk);
+    if (nt && !nt.isVoid) {
+      if (nk === goalTile.key) return nt;
+      visited.add(nk);
+      queue.push({ tile: nt, firstStep: nt });
+    }
+  }
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    for (const d of HEX_DIRS) {
+      const nk = tileKey(cur.tile.q + d.q, cur.tile.r + d.r);
+      if (visited.has(nk)) continue;
+      const nt = state.tileMap.get(nk);
+      if (!nt || nt.isVoid) continue;
+      if (nk === goalTile.key) return cur.firstStep;
+      visited.add(nk);
+      queue.push({ tile: nt, firstStep: cur.firstStep });
+    }
+  }
+  return goalTile;
+}
+
+function spawnUnit(factionId, unitType, wx, wy, level = 1) {
+  const factionUnits = state.units.filter(u => u.faction === factionId).length;
+  if (factionUnits >= 32) return;
+
+  const f = state.factions[factionId];
+  const spec = UNIT_SPECS[unitType];
+  const lvMult = 1 + (level - 1) * 0.32;
+  const angle = Math.random() * Math.PI * 2;
+  const jitter = 0.28;
+
+  state.units.push({
+    id: state.nextUnitId++,
+    faction: factionId,
+    type: unitType,
+    level,
+    wx: wx + Math.cos(angle) * jitter,
+    wy: wy + Math.sin(angle) * jitter,
+    hp: spec.hp * lvMult,
+    maxHp: spec.hp * lvMult,
+    dmg: spec.dmg * lvMult * f.dmgMult,
+    speed: (spec.speed / 34) * f.speedMult,
+    range: spec.range / 34,
+    atkCd: spec.atkCd,
+    atkTimer: Math.random() * 0.3,
+    radius: spec.radius,
+    aoe: spec.aoe / 34,
+    towerMult: spec.towerMult,
+    ranged: !!spec.ranged,
+    hitFlash: 0,
+    boostTimer: 0,
+    bobPhase: Math.random() * Math.PI * 2
+  });
+  f.unitsSpawned++;
+}
+
+function showBanner(title, subtitle, duration = 3.6) {
+  const el = document.getElementById('eventBanner');
+  document.getElementById('eventBannerTitle').textContent = title;
+  document.getElementById('eventBannerSub').textContent = subtitle;
+  el.classList.remove('opacity-0');
+  el.classList.add('opacity-100');
+  state.bannerTimer = duration;
+}
+
+function spawnParticles(wx, wy, color, count = 6) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 0.6 + Math.random() * 1.8;
+    state.particles.push({
+      wx, wy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+      color, size: 2.4 + Math.random() * 2.8, life: 0.35 + Math.random() * 0.35, maxLife: 0.7
+    });
+  }
+}
+
+function addFloatingText(wx, wy, text, color) {
+  state.floatingTexts.push({ wx, wy, text, color, life: 1.0, maxLife: 1.0 });
+}
+
+function updateAI(dt) {
+  let leaderId = -1, maxPct = 0;
+  state.factions.forEach(f => {
+    if (f.alive && f.percent > maxPct) { maxPct = f.percent; leaderId = f.id; }
+  });
+
+  for (const f of state.factions) {
+    if (!f.alive || f.id === state.playerFaction) continue;
+    f.aiTimer -= dt;
+    if (f.aiTimer > 0) continue;
+    f.aiTimer = 2.8 + Math.random() * 2.2;
+
+    const ownedTiles = state.tiles.filter(t => t.owner === f.id && !t.isVoid);
+    const emptyTiles = ownedTiles.filter(t => !t.tower);
+    const myTowers = ownedTiles.filter(t => t.tower && !t.tower.isCastle);
+    const upgradable = myTowers.filter(t => t.tower.level < 3);
+
+    const typeCounts = {};
+    for (const t of myTowers) {
+      typeCounts[t.tower.typeId] = (typeCounts[t.tower.typeId] || 0) + 1;
+    }
+    const canBuildType = (id) => (typeCounts[id] || 0) < MAX_TOWERS_PER_TYPE;
+
+    const upgradeChance = myTowers.length >= 6 ? 0.58 : 0.42;
+    if (myTowers.length >= 2 && upgradable.length > 0 && Math.random() < upgradeChance) {
+      const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+      if (upgradeTower(pick, f.id)) continue;
+    }
+
+    let chosenId = null;
+    if (emptyTiles.length > 0) {
+      const roll = Math.random();
+      if (canBuildType('shrine') && (typeCounts.shrine || 0) < 2 && f.gold >= 70 && roll < 0.30) chosenId = 'shrine';
+      else if (canBuildType('siege') && f.gold >= 100 && roll < 0.25) chosenId = 'siege';
+      else if (canBuildType('archer') && f.gold >= 60 && roll < 0.55) chosenId = 'archer';
+      else if (canBuildType('scout') && f.gold >= 55 && roll < 0.78) chosenId = 'scout';
+      else if (canBuildType('barracks') && f.gold >= 40) chosenId = 'barracks';
+      else {
+        const fallback = TOWER_TYPES.filter(sp => canBuildType(sp.id) && f.gold >= sp.cost);
+        if (fallback.length > 0) chosenId = fallback[Math.floor(Math.random() * fallback.length)].id;
+      }
+    }
+
+    if (!chosenId) {
+      if (upgradable.length > 0) {
+        const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+        upgradeTower(pick, f.id);
+      }
+      continue;
+    }
+
+    const castle = ownedTiles.find(t => t.tower && t.tower.isCastle);
+    let bestTile = emptyTiles[0], bestScore = -9999;
+
+    for (const t of emptyTiles) {
+      let score = Math.random() * 2;
+      const distCastle = castle ? hexDist(t.q, t.r, castle.q, castle.r) : 2;
+      let enemyNeighbors = 0;
+      HEX_DIRS.forEach(d => {
+        const nt = state.tileMap.get(tileKey(t.q + d.q, t.r + d.r));
+        if (nt && !nt.isVoid && nt.owner !== f.id) {
+          enemyNeighbors += (nt.owner === leaderId && maxPct > 42) ? 2.5 : 1.2;
+        }
+      });
+
+      if (chosenId === 'shrine') score += (8 - distCastle) * 2 - enemyNeighbors * 3;
+      else score += enemyNeighbors * 2.4 + (7 - hexDist(t.q, t.r, 0, 0)) * 0.6;
+
+      if (score > bestScore) { bestScore = score; bestTile = t; }
+    }
+
+    buildTower(bestTile, f.id, chosenId);
+  }
+}
+
+function updateSimulation(dt) {
+  state.ringPhase += dt * 0.85;
+  if (!state.started || state.paused || state.gameOver) return;
+
+  const simDt = dt * state.speed * 0.85;
+  state.year += simDt * 1.35;
+
+  if (!state.voidOpen && state.year >= VOID_OPEN_YEAR) {
+    state.voidOpen = true;
+    for (const t of state.tiles) {
+      if (t.isVoid) {
+        t.isVoid = false;
+        t.captureAnim = 1.0;
+        spawnParticles(t.wx, t.wy, '#38bdf8', 12);
+      }
+    }
+    const vBadge = document.getElementById('voidTimerBadge');
+    vBadge.classList.add('hidden');
+    vBadge.classList.remove('inline-flex');
+    showBanner('THE VOID IS GONE', 'พื้นที่กลางเกาะเปิดออกแล้ว! ยึดคริสตัลกลางรับโบนัส +20 🪙/วินาที', 4.5);
+    AudioFX.event();
+    recalcTerritory();
+  }
+
+  if (state.bannerTimer > 0) {
+    state.bannerTimer -= dt;
+    if (state.bannerTimer <= 0) {
+      const el = document.getElementById('eventBanner');
+      el.classList.remove('opacity-100');
+      el.classList.add('opacity-0');
+    }
+  }
+
+  for (const f of state.factions) {
+    if (f.alive) f.gold += f.income * simDt;
+  }
+
+  updateAI(simDt);
+
+  for (const t of state.tiles) {
+    if (t.captureAnim > 0) t.captureAnim = Math.max(0, t.captureAnim - simDt * 2.6);
+    if (!t.tower) continue;
+    if (t.tower.bounce > 0) t.tower.bounce = Math.max(0, t.tower.bounce - simDt * 3.5);
+
+    const f = state.factions[t.owner];
+    if (!f || !f.alive) continue;
+
+    if (t.tower.isCastle) {
+      t.tower.spawnTimer -= simDt;
+      if (t.tower.spawnTimer <= 0) {
+        t.tower.spawnTimer = t.tower.spawnInterval;
+        spawnUnit(t.owner, 'footman', t.wx, t.wy, 1);
+      }
+    } else {
+      const spec = TOWER_TYPES.find(sp => sp.id === t.tower.typeId);
+      if (spec && spec.unitType) {
+        const rateMult = 1 + (t.tower.level - 1) * 0.25;
+        t.tower.spawnTimer -= simDt * rateMult;
+        if (t.tower.spawnTimer <= 0) {
+          t.tower.spawnTimer = spec.spawnInterval;
+          for (let k = 0; k < spec.spawnCount; k++) {
+            spawnUnit(t.owner, spec.unitType, t.wx, t.wy, t.tower.level);
+          }
+        }
+      }
+    }
+  }
+
+  let leaderId = -1, maxPct = 0;
+  state.factions.forEach(f => {
+    if (f.alive && f.percent > maxPct) { maxPct = f.percent; leaderId = f.id; }
+  });
+
+  const deadUnits = new Set();
+  let territoryDirty = false;
+
+  for (let i = 0; i < state.units.length; i++) {
+    const u = state.units[i];
+    if (u.hp <= 0) { deadUnits.add(u.id); continue; }
+    if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - simDt * 5);
+    u.bobPhase += simDt * 6;
+    if (u.atkTimer > 0) u.atkTimer -= simDt;
+
+    const f = state.factions[u.faction];
+    const curAxial = worldToAxial(u.wx, u.wy);
+    const curTile = state.tileMap.get(tileKey(curAxial.q, curAxial.r));
+
+    if (u.boostTimer > 0) u.boostTimer = Math.max(0, u.boostTimer - simDt);
+    if (curTile && curTile.isBoostPad) {
+      if (u.boostTimer <= 0.2) spawnParticles(u.wx, u.wy, '#38bdf8', 3);
+      u.boostTimer = 2.6;
+    }
+    if (f.regenOnOwn > 0 && curTile && curTile.owner === u.faction && u.hp < u.maxHp) {
+      u.hp = Math.min(u.maxHp, u.hp + f.regenOnOwn * simDt);
+    }
+
+    let targetUnit = null, bestUnitDist = 3.4;
+    for (let j = 0; j < state.units.length; j++) {
+      const other = state.units[j];
+      if (other.faction === u.faction || other.hp <= 0) continue;
+      const d = Math.hypot(other.wx - u.wx, other.wy - u.wy);
+      if (d < bestUnitDist) { bestUnitDist = d; targetUnit = other; }
+    }
+
+    let targetTile = null, bestTileScore = 9999;
+    if (!targetUnit || bestUnitDist > u.range + 0.8) {
+      for (const t of state.tiles) {
+        if (t.isVoid || t.owner === u.faction) continue;
+        const d = Math.hypot(t.wx - u.wx, t.wy - u.wy);
+        let weight = d;
+        if (t.isGoldNode && state.voidOpen) weight *= 0.52;
+        else if (t.tower && t.tower.isCastle) weight *= 0.85;
+        else if (t.tower) weight *= 0.82;
+        else if (u.type === 'scout' && !t.tower) weight *= 0.70;
+        if (t.owner === leaderId && maxPct > 45 && u.faction !== leaderId) weight *= 0.78;
+        if (weight < bestTileScore) { bestTileScore = weight; targetTile = t; }
+      }
+    }
+
+    let attacked = false;
+    if (targetUnit && bestUnitDist <= u.range) {
+      attacked = true;
+      if (u.atkTimer <= 0) { u.atkTimer = u.atkCd; performUnitAttack(u, targetUnit, null); }
+    } else if (targetTile && targetTile.tower && targetTile.owner !== u.faction) {
+      const dTower = Math.hypot(targetTile.wx - u.wx, targetTile.wy - u.wy);
+      if (dTower <= Math.max(u.range, 0.74)) {
+        attacked = true;
+        if (u.atkTimer <= 0) { u.atkTimer = u.atkCd; performUnitAttack(u, null, targetTile); }
+      }
+    }
+
+    if (!attacked) {
+      let destX = u.wx, destY = u.wy;
+      if (targetUnit && (!targetTile || bestUnitDist < 2.0)) {
+        const tAx = worldToAxial(targetUnit.wx, targetUnit.wy);
+        const tTile = state.tileMap.get(tileKey(tAx.q, tAx.r));
+        if (state.stageId === 2 && curTile && tTile && hexDist(curTile.q, curTile.r, tTile.q, tTile.r) > 1) {
+          const wp = findNextStepTile(curTile, tTile);
+          destX = wp.wx; destY = wp.wy;
+        } else {
+          destX = targetUnit.wx; destY = targetUnit.wy;
+        }
+      } else if (targetTile) {
+        if (curTile && (state.stageId === 2 || !state.voidOpen) && hexDist(curTile.q, curTile.r, targetTile.q, targetTile.r) > 1) {
+          const wp = findNextStepTile(curTile, targetTile);
+          destX = wp.wx; destY = wp.wy;
+        } else {
+          destX = targetTile.wx; destY = targetTile.wy;
+        }
+      }
+
+      const dx = destX - u.wx, dy = destY - u.wy;
+      const dist = Math.hypot(dx, dy);
+      const effSpeed = u.speed * (u.boostTimer > 0 ? 1.55 : 1.0);
+      if (dist > 0.04) {
+        const step = Math.min(dist, effSpeed * simDt);
+        const nx = u.wx + (dx / dist) * step;
+        const ny = u.wy + (dy / dist) * step;
+        const nextAx = worldToAxial(nx, ny);
+        const nextTile = state.tileMap.get(tileKey(nextAx.q, nextAx.r));
+        if (nextTile && !nextTile.isVoid) { u.wx = nx; u.wy = ny; }
+        else if (curTile) {
+          // Gently pull back toward valid tile center
+          u.wx += (curTile.wx - u.wx) * Math.min(1, simDt * 4);
+          u.wy += (curTile.wy - u.wy) * Math.min(1, simDt * 4);
+        }
+      }
+
+      for (let j = i + 1; j < state.units.length; j++) {
+        const other = state.units[j];
+        if (other.faction !== u.faction) continue;
+        const sx = u.wx - other.wx, sy = u.wy - other.wy;
+        const sd = Math.hypot(sx, sy);
+        if (sd > 0.001 && sd < 0.30) {
+          const push = (0.30 - sd) * 0.45 * simDt * 8;
+          const ux2 = u.wx + (sx / sd) * push, uy2 = u.wy + (sy / sd) * push;
+          const ax2 = worldToAxial(ux2, uy2);
+          const t2 = state.tileMap.get(tileKey(ax2.q, ax2.r));
+          if (t2 && !t2.isVoid) { u.wx = ux2; u.wy = uy2; }
+        }
+      }
+    }
+
+    const standAx = worldToAxial(u.wx, u.wy);
+    const standTile = state.tileMap.get(tileKey(standAx.q, standAx.r));
+    if (standTile && !standTile.isVoid && standTile.owner !== u.faction && !standTile.tower) {
+      standTile.owner = u.faction;
+      standTile.captureAnim = 1.0;
+      territoryDirty = true;
+      spawnParticles(standTile.wx, standTile.wy, f.colorLight, 4);
+      if (u.faction === state.playerFaction && Math.random() < 0.35) AudioFX.capture();
+    }
+  }
+
+  if (deadUnits.size > 0) {
+    state.units = state.units.filter(u => !deadUnits.has(u.id) && u.hp > 0);
+  }
+
+  for (let i = state.projectiles.length - 1; i >= 0; i--) {
+    const p = state.projectiles[i];
+    const dx = p.tx - p.wx, dy = p.ty - p.wy;
+    const dist = Math.hypot(dx, dy);
+    const step = p.speed * simDt;
+    if (dist <= step + 0.1) {
+      if (p.targetUnit && p.targetUnit.hp > 0) {
+        p.targetUnit.hp -= p.dmg;
+        p.targetUnit.hitFlash = 1.0;
+        spawnParticles(p.tx, p.ty, p.color, 4);
+      } else if (p.targetTile && p.targetTile.tower) {
+        damageTower(p.targetTile, p.dmg * p.towerMult, p.faction);
+        territoryDirty = true;
+      }
+      state.projectiles.splice(i, 1);
+    } else {
+      p.wx += (dx / dist) * step;
+      p.wy += (dy / dist) * step;
+    }
+  }
+
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.wx += pt.vx * simDt; pt.wy += pt.vy * simDt; pt.life -= simDt;
+    if (pt.life <= 0) state.particles.splice(i, 1);
+  }
+
+  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = state.floatingTexts[i];
+    ft.wy -= simDt * 0.7; ft.life -= simDt;
+    if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+  }
+
+  if (territoryDirty) { recalcTerritory(); checkWinConditions(); }
+
+  state.uiSyncTimer += dt;
+  if (state.uiSyncTimer >= 0.1) { state.uiSyncTimer = 0; updateHUD(); }
+}
+
+function performUnitAttack(attacker, targetUnit, targetTile) {
+  const f = state.factions[attacker.faction];
+  if (attacker.ranged) {
+    const tx = targetUnit ? targetUnit.wx : targetTile.wx;
+    const ty = targetUnit ? targetUnit.wy : targetTile.wy;
+    state.projectiles.push({
+      faction: attacker.faction, wx: attacker.wx, wy: attacker.wy, tx, ty,
+      speed: 5.5, dmg: attacker.dmg, towerMult: attacker.towerMult,
+      color: f.colorLight, targetUnit, targetTile
+    });
+    if (attacker.faction === state.playerFaction) AudioFX.shoot();
+    return;
+  }
+  if (targetUnit) {
+    if (attacker.aoe > 0) {
+      spawnParticles(targetUnit.wx, targetUnit.wy, '#ffd54f', 9);
+      for (const other of state.units) {
+        if (other.faction !== attacker.faction && other.hp > 0) {
+          if (Math.hypot(other.wx - targetUnit.wx, other.wy - targetUnit.wy) <= attacker.aoe) {
+            other.hp -= attacker.dmg; other.hitFlash = 1.0;
+          }
+        }
+      }
+    } else {
+      targetUnit.hp -= attacker.dmg; targetUnit.hitFlash = 1.0;
+      spawnParticles(targetUnit.wx, targetUnit.wy, f.colorLight, 3);
+    }
+    if (attacker.faction === state.playerFaction && Math.random() < 0.3) AudioFX.hit();
+  } else if (targetTile && targetTile.tower) {
+    damageTower(targetTile, attacker.dmg * attacker.towerMult, attacker.faction);
+    if (attacker.faction === state.playerFaction) AudioFX.hit();
+  }
+}
+
+function damageTower(tile, dmg, attackerFactionId) {
+  if (!tile.tower) return;
+  tile.tower.hp -= dmg;
+  tile.tower.bounce = 0.5;
+  spawnParticles(tile.wx, tile.wy, '#ffae42', 5);
+
+  if (tile.tower.hp <= 0) {
+    const wasCastle = tile.tower.isCastle;
+    const oldOwner = tile.owner;
+    tile.tower = null;
+    tile.owner = attackerFactionId;
+    tile.captureAnim = 1.0;
+    spawnParticles(tile.wx, tile.wy, '#ffd54f', 18);
+
+    if (state.selectedTileKey === tile.key) { state.selectedTileKey = null; updateInspector(); }
+
+    if (wasCastle && oldOwner >= 0) {
+      const defeated = state.factions[oldOwner];
+      defeated.alive = false;
+      for (const t of state.tiles) {
+        if (t.owner === oldOwner && t.tower) t.tower = null;
+      }
+      showBanner(`${defeated.fullName} FALLEN!`, `${state.factions[attackerFactionId].fullName} ทำลายปราสาทหลักสำเร็จ!`, 3.5);
+      AudioFX.event();
+    }
+    recalcTerritory();
+    checkWinConditions();
+  }
+}
+
+function checkWinConditions() {
+  if (state.gameOver) return;
+  const aliveFactions = state.factions.filter(f => f.alive);
+
+  const domWinner = state.factions.find(f => f.alive && f.percent >= WIN_PERCENT);
+  if (domWinner) { triggerGameOver(domWinner.id, `ยึดครองพื้นที่ได้ถึง ${domWinner.percent}% ของเกาะ!`); return; }
+
+  if (aliveFactions.length === 1) { triggerGameOver(aliveFactions[0].id, 'ทำลายปราสาทหลักของทุกอาณาจักรสำเร็จ!'); return; }
+
+  if (!state.factions[state.playerFaction].alive) {
+    const leader = [...aliveFactions].sort((a, b) => b.percent - a.percent)[0];
+    triggerGameOver(leader ? leader.id : -1, 'ปราสาทหลักของคุณถูกทำลายลงแล้ว');
+  }
+}
+
+function triggerGameOver(winnerId, reason) {
+  state.gameOver = true;
+  const playerWon = winnerId === state.playerFaction;
+  const playerF = state.factions[state.playerFaction];
+  const winnerF = winnerId >= 0 ? state.factions[winnerId] : null;
+
+  document.getElementById('endEmoji').textContent = playerWon ? '👑' : '💥';
+  document.getElementById('endTitle').textContent = playerWon ? 'VICTORY!' : 'DEFEAT';
+  document.getElementById('endTitle').className = `text-2xl sm:text-3xl font-extrabold ${playerWon ? 'text-amber-300' : 'text-rose-400'}`;
+  document.getElementById('endSubtitle').textContent = playerWon
+    ? `${playerF.fullName} ครองเกาะสำเร็จ — ${reason}`
+    : `${winnerF ? winnerF.fullName : 'ศัตรู'} เป็นผู้ชนะ — ${reason}`;
+
+  document.getElementById('endStats').innerHTML = `
+    <div class="flex justify-between"><span>ระยะเวลาสงคราม</span><span class="font-bold text-amber-300">YEAR ${Math.floor(state.year)}</span></div>
+    <div class="flex justify-between"><span>พื้นที่ของคุณ</span><span class="font-bold">${playerF.percent}%</span></div>
+    <div class="flex justify-between"><span>ป้อมที่สร้างทั้งหมด</span><span class="font-bold">${playerF.towersBuilt} ป้อม</span></div>
+    <div class="flex justify-between"><span>ทหารที่ปล่อยลงสนาม</span><span class="font-bold">${playerF.unitsSpawned} ตัว</span></div>
+  `;
+  document.getElementById('gameOverModal').classList.remove('hidden');
+  AudioFX.event();
+}
