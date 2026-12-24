@@ -50,27 +50,34 @@
         <span>✦ Void</span>
         <span id="voidTargetYear" class="text-amber-300 font-bold">100</span>
       </div>
+      <div id="bossStatusBadge" class="hidden items-center gap-1 hud-panel rounded-full px-2.5 py-0.5 text-[10px] sm:text-xs font-extrabold border-purple-400/70 bg-purple-950/85 text-purple-200 cursor-pointer pointer-events-auto" title="คลิกเพื่อดูบอสกลางเกาะ">
+        <span id="bossStatusText">🐉 มังกรธาตุเกิดแล้ว!</span>
+      </div>
     </div>
   </header>
 
-  <!-- Left-Side Clan Hero Quick Buttons (Hero 1 & Hero 2) -->
-  <div class="fixed left-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5">
-    <button id="heroQuickBtn0" class="hud-panel hover:bg-slate-800/90 rounded-2xl p-1.5 flex flex-col items-center gap-0.5 w-14 sm:w-16 border-2 border-amber-300/70 transition shadow-lg" title="จัดการฮีโร่ 1 ประจำเผ่า (H)">
-      <img id="heroQuickImg0" src="" alt="Hero 1" class="w-8 h-8 sm:w-10 sm:h-10 object-contain drop-shadow" />
-      <span id="heroQuickBadge0" class="text-[9px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">👑 ซื้อ</span>
+  <!-- Left-Side Clan Hero, Spell & Titan Quick Buttons -->
+  <div class="fixed left-2 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1">
+    <button id="heroQuickBtn0" class="hud-panel hover:bg-slate-800/90 rounded-2xl p-1 flex flex-col items-center gap-0.5 w-13 sm:w-15 border-2 border-amber-300/70 transition shadow-lg" title="จัดการฮีโร่ 1 ประจำเผ่า (H)">
+      <img id="heroQuickImg0" src="" alt="Hero 1" class="w-7 h-7 sm:w-9 sm:h-9 object-contain drop-shadow" />
+      <span id="heroQuickBadge0" class="text-[8px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">👑 ซื้อ</span>
     </button>
-    <button id="heroQuickBtn1" class="hud-panel hover:bg-slate-800/90 rounded-2xl p-1.5 flex flex-col items-center gap-0.5 w-14 sm:w-16 border-2 border-sky-300/70 transition shadow-lg" title="จัดการฮีโร่ 2 ประจำเผ่า (J)">
-      <img id="heroQuickImg1" src="" alt="Hero 2" class="w-8 h-8 sm:w-10 sm:h-10 object-contain drop-shadow" />
-      <span id="heroQuickBadge1" class="text-[9px] sm:text-[10px] font-extrabold text-sky-300 leading-tight whitespace-nowrap">⭐ ซื้อ</span>
+    <button id="heroQuickBtn1" class="hud-panel hover:bg-slate-800/90 rounded-2xl p-1 flex flex-col items-center gap-0.5 w-13 sm:w-15 border-2 border-sky-300/70 transition shadow-lg" title="จัดการฮีโร่ 2 ประจำเผ่า (J)">
+      <img id="heroQuickImg1" src="" alt="Hero 2" class="w-7 h-7 sm:w-9 sm:h-9 object-contain drop-shadow" />
+      <span id="heroQuickBadge1" class="text-[8px] sm:text-[10px] font-extrabold text-sky-300 leading-tight whitespace-nowrap">⭐ ซื้อ</span>
     </button>
-    <button id="spellQuickBtn" class="hud-panel hover:bg-slate-800/90 disabled:opacity-50 rounded-2xl p-1.5 flex flex-col items-center gap-0.5 w-14 sm:w-16 border-2 border-purple-400/80 transition shadow-lg mt-0.5" title="ร่ายคาถาประจำเผ่า (Q)">
-      <span id="spellQuickIcon" class="text-xl sm:text-2xl leading-none drop-shadow">✨</span>
+    <button id="spellQuickBtn" class="hud-panel hover:bg-slate-800/90 disabled:opacity-50 rounded-2xl p-1 flex flex-col items-center gap-0.5 w-13 sm:w-15 border-2 border-purple-400/80 transition shadow-lg" title="ร่ายคาถาประจำเผ่า (Q)">
+      <span id="spellQuickIcon" class="text-lg sm:text-xl leading-none drop-shadow">✨</span>
       <span id="spellQuickName" class="text-[8px] sm:text-[9px] font-bold text-purple-200 leading-tight truncate max-w-full">คาถา</span>
-      <span id="spellQuickBadge" class="text-[9px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">95🪙</span>
+      <span id="spellQuickBadge" class="text-[8px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">95🪙</span>
+    </button>
+    <button id="titanQuickBtn" class="hud-panel hover:bg-slate-800/90 disabled:opacity-50 rounded-2xl p-1 flex flex-col items-center gap-0.5 w-13 sm:w-15 border-2 border-rose-400/80 transition shadow-lg" title="อัญเชิญไททันประจำเผ่า (T)">
+      <img id="titanQuickImg" src="" alt="Titan" class="w-7 h-7 sm:w-9 sm:h-9 object-contain drop-shadow" />
+      <span id="titanQuickBadge" class="text-[8px] sm:text-[9px] font-extrabold text-rose-300 leading-tight whitespace-nowrap">🔒 ปี 80</span>
     </button>
   </div>
 
-  <!-- Spell Targeting Banner -->
+  <!-- Spell / Rally Targeting Banner -->
   <div id="spellTargetBanner" class="hidden fixed bottom-28 sm:bottom-30 inset-x-0 z-30 px-2 flex justify-center pointer-events-none">
     <div class="hud-panel rounded-full px-3 py-1.5 flex items-center gap-2 border-purple-400/80 bg-purple-950/90 pointer-events-auto animate-pop shadow-lg">
       <span id="spellTargetText" class="text-[11px] sm:text-xs font-extrabold text-purple-100">✨ แตะตำแหน่งบนแผนที่เพื่อร่ายคาถา</span>
@@ -78,8 +85,12 @@
     </div>
   </div>
 
-  <!-- Right-Side Camera Controls (Zoom + Re-center) -->
-  <div class="fixed right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5">
+  <!-- Right-Side Tactical Rally Flag + Camera Controls -->
+  <div class="fixed right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5">
+    <button id="rallyQuickBtn" class="hud-panel hover:bg-slate-800/90 rounded-2xl px-1.5 py-1.5 flex flex-col items-center gap-0.5 border-2 border-amber-400/80 transition shadow-lg mb-1" title="ปักธงระดมพลสั่งทัพบุกจุดเดียว (R)">
+      <span class="text-base sm:text-lg leading-none">🚩</span>
+      <span id="rallyQuickBadge" class="text-[8px] sm:text-[9px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">ระดมพล</span>
+    </button>
     <button id="zoomInBtn" class="hud-panel hover:bg-slate-800/90 w-9 h-9 rounded-xl flex items-center justify-center text-base font-extrabold text-white transition" title="ซูมเข้า (+)">+</button>
     <button id="zoomOutBtn" class="hud-panel hover:bg-slate-800/90 w-9 h-9 rounded-xl flex items-center justify-center text-base font-extrabold text-white transition" title="ซูมออก (-)">−</button>
     <button id="centerCamBtn" class="hud-panel hover:bg-slate-800/90 w-9 h-9 rounded-xl flex items-center justify-center text-sm font-extrabold text-amber-300 transition" title="กลับไปที่ปราสาทของเรา (C)">🎯</button>
@@ -224,8 +235,11 @@
     </div>
   </div>
 
-  <script src="assets.js"></script>
-  <script src="game.js"></script>
+  <script src="sprites.js"></script>
+  <script src="config.js"></script>
+  <script src="world.js"></script>
+  <script src="simulation.js"></script>
+  <script src="render.js"></script>
   <script src="ui.js"></script>
 </body>
 </html>
