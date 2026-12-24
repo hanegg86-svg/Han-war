@@ -35,8 +35,8 @@ function spawnUnit(factionId, unitType, wx, wy, level = 1) {
   if (factionUnits >= 38) return;
 
   const f = state.factions[factionId];
-  const spec = UNIT_SPECS[unitType];
-  const lvMult = 1 + (level - 1) * 0.32;
+  const spec = getUnitSpecForFaction(unitType, f.key);
+  const lvMult = 1 + (level - 1) * 0.30;
   const diff = getCurrentDifficulty();
   const unitHpMult = factionId === state.playerFaction ? 1.0 : diff.aiHpMult;
   const angle = Math.random() * Math.PI * 2;
@@ -60,8 +60,12 @@ function spawnUnit(factionId, unitType, wx, wy, level = 1) {
     aoe: spec.aoe / 34,
     towerMult: spec.towerMult,
     ranged: !!spec.ranged,
+    slowDur: spec.slowDur || 0,
+    selfRegen: (spec.selfRegen || 0) * (1 + (level - 1) * 0.2),
     hitFlash: 0,
     boostTimer: 0,
+    slowTimer: 0,
+    lastHitBy: -1,
     bobPhase: Math.random() * Math.PI * 2
   });
   f.unitsSpawned++;
@@ -406,7 +410,7 @@ function updateSimulation(dt) {
     if (f && f.regenOnOwn > 0 && curTile && curTile.owner === u.faction && u.hp < u.maxHp) {
       u.hp = Math.min(u.maxHp, u.hp + f.regenOnOwn * simDt);
     }
-    if ((u.isHero || u.isTitan || u.isBoss) && u.selfRegen > 0 && u.hp < u.maxHp) {
+    if (u.selfRegen > 0 && u.hp < u.maxHp) {
       u.hp = Math.min(u.maxHp, u.hp + u.selfRegen * simDt);
     }
 
@@ -677,9 +681,9 @@ function performUnitAttack(attacker, targetUnit, targetTile) {
       dmg: effDmg,
       towerMult: attacker.towerMult,
       color: projColor,
-      radius: attacker.isBoss || attacker.isTitan ? 7.2 : (attacker.isHero ? 5.6 : 3.8),
-      aoe: isSpecial ? (attacker.aoe || 0) : 0,
-      slowDur: isSpecial ? (attacker.slowDur || 0) : 0,
+      radius: attacker.isBoss || attacker.isTitan ? 7.2 : (attacker.isHero ? 5.6 : (attacker.aoe > 0 ? 4.4 : 3.8)),
+      aoe: attacker.aoe || 0,
+      slowDur: attacker.slowDur || 0,
       targetUnit, targetTile
     });
     if (attacker.faction === state.playerFaction && f) {
@@ -705,6 +709,7 @@ function performUnitAttack(attacker, targetUnit, targetTile) {
       targetUnit.hp -= effDmg;
       targetUnit.hitFlash = 1.0;
       if (attacker.faction >= 0) targetUnit.lastHitBy = attacker.faction;
+      if (attacker.slowDur > 0) targetUnit.slowTimer = Math.max(targetUnit.slowTimer || 0, attacker.slowDur);
       spawnParticles(targetUnit.wx, targetUnit.wy, projColor, 3);
     }
     if (attacker.faction === state.playerFaction && Math.random() < 0.3) AudioFX.hit();

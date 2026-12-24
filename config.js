@@ -171,6 +171,53 @@ const UNIT_SPECS = {
   siege:   { hp: 135, dmg: 20, speed: 20, range: 25, atkCd: 1.75, radius: 10,  aoe: 38, towerMult: 2.0 }
 };
 
+const FACTION_UNIT_TRAITS = {
+  earth: {
+    footman: { hpMult: 1.28, speedMult: 0.92, selfRegen: 2.2, traitText: 'ถึก +28% • ฟื้นเลือดเอง' },
+    archer:  { hpMult: 1.18, slowDur: 1.4, traitText: 'ธนูเถาวัลย์สโลว์ • HP +18%' },
+    scout:   { hpMult: 1.22, selfRegen: 1.8, traitText: 'HP +22% • ฟื้นเลือดเอง' },
+    siege:   { hpMult: 1.30, selfRegen: 4.5, towerMult: 2.25, traitText: 'โกเล็มถึก +30% • ฟื้นเลือดไว' }
+  },
+  fire: {
+    footman: { hpMult: 0.92, dmgMult: 1.24, aoe: 20, traitText: 'ดาบเพลิง ATK +24% • ฟัน AoE' },
+    archer:  { dmgMult: 1.22, atkCdMult: 1.10, aoe: 26, traitText: 'ลูกไฟระเบิด AoE • ATK +22%' },
+    scout:   { dmgMult: 1.20, speedMult: 1.08, towerMult: 1.45, traitText: 'ATK +20% • เผาป้อมแรง' },
+    siege:   { dmgMult: 1.28, aoe: 52, towerMult: 2.55, traitText: 'ระเบิดลาวา AoE กว้าง • พังป้อม x2.55' }
+  },
+  water: {
+    footman: { hpMult: 1.14, slowDur: 1.5, traitText: 'HP +14% • ฟันติดสโลว์' },
+    archer:  { rangeMult: 1.18, aoe: 24, slowDur: 2.2, traitText: 'ยิงไกล +18% • น้ำแข็งสโลว์หมู่' },
+    scout:   { hpMult: 1.08, speedMult: 1.10, slowDur: 1.8, traitText: 'วิ่งไว +10% • แช่แข็งสโลว์' },
+    siege:   { hpMult: 1.15, aoe: 44, slowDur: 2.6, traitText: 'คลื่นน้ำแข็งสโลว์หมู่ 2.6 วิ' }
+  },
+  wind: {
+    footman: { hpMult: 0.88, speedMult: 1.22, atkCdMult: 0.78, traitText: 'วิ่งไว +22% • โจมตีรัว' },
+    archer:  { rangeMult: 1.24, atkCdMult: 0.76, traitText: 'ยิงไกลที่สุด +24% • ยิงรัว' },
+    scout:   { speedMult: 1.26, atkCdMult: 0.75, traitText: 'เร็วที่สุด +26% • ชิงจุดไวมาก' },
+    siege:   { speedMult: 1.28, atkCdMult: 0.82, ranged: true, range: 64, aoe: 34, traitText: 'หอกสายฟ้ายิงไกล AoE • วิ่งไว' }
+  }
+};
+
+function getUnitSpecForFaction(unitType, factionKey) {
+  const base = UNIT_SPECS[unitType];
+  if (!base) return null;
+  const trait = (FACTION_UNIT_TRAITS[factionKey] && FACTION_UNIT_TRAITS[factionKey][unitType]) || {};
+  return {
+    ...base,
+    hp: Math.round(base.hp * (trait.hpMult || 1)),
+    dmg: Math.round(base.dmg * (trait.dmgMult || 1) * 10) / 10,
+    speed: Math.round(base.speed * (trait.speedMult || 1)),
+    range: trait.range !== undefined ? trait.range : Math.round(base.range * (trait.rangeMult || 1)),
+    atkCd: Math.round(base.atkCd * (trait.atkCdMult || 1) * 100) / 100,
+    aoe: trait.aoe !== undefined ? trait.aoe : base.aoe,
+    towerMult: trait.towerMult !== undefined ? trait.towerMult : base.towerMult,
+    ranged: trait.ranged !== undefined ? trait.ranged : !!base.ranged,
+    slowDur: trait.slowDur || 0,
+    selfRegen: trait.selfRegen || 0,
+    traitText: trait.traitText || ''
+  };
+}
+
 const MAX_HERO_LEVEL = 10;
 
 const HERO_SPECS = {
@@ -355,7 +402,9 @@ function getTowerBuildTime(spec) {
   return Math.max(2.8, Math.round(((spec ? spec.cost : 50) / 18) * 10) / 10);
 }
 function getTowerUpgradeTime(currentLevel) {
-  return currentLevel === 1 ? 4.5 : 6.5;
+  if (currentLevel === 1) return 4.5;
+  if (currentLevel === 2) return 6.5;
+  return 9.0;
 }
 function getHeroStats(faction, level, heroIdx = 0) {
   const spec = getHeroSpec(faction.key, heroIdx);
@@ -562,7 +611,7 @@ const WIN_MODES = [
 ];
 const MAX_TOWERS_PER_TYPE = 4;
 const MAX_DEFENSE_TOWERS = 10;
-const MAX_TOWER_LEVEL = 3;
+const MAX_TOWER_LEVEL = 4;
 function getMaxTowersForType(towerTypeId) {
   return towerTypeId === 'defense' ? MAX_DEFENSE_TOWERS : MAX_TOWERS_PER_TYPE;
 }

@@ -185,9 +185,11 @@ function renderBuildDock() {
   if (!pf) return;
   container.innerHTML = TOWER_TYPES.map(raw => {
     const t = getTowerSpecForFaction(raw.id, pf.key);
+    const uSpec = t.unitType ? getUnitSpecForFaction(t.unitType, pf.key) : null;
+    const tip = uSpec && uSpec.traitText ? `${t.name} (${t.cost}🪙) — ${uSpec.traitText}` : `${t.name} (${t.cost}🪙) — ${t.desc}`;
     const maxCap = getMaxTowersForType(t.id);
     return `
-      <button data-tower="${t.id}" class="tower-btn relative flex flex-col items-center justify-center min-w-0 px-0.5 sm:px-1.5 py-1 rounded-xl border-2 border-white/15 bg-slate-900/80 text-white overflow-hidden">
+      <button data-tower="${t.id}" title="${tip}" class="tower-btn relative flex flex-col items-center justify-center min-w-0 px-0.5 sm:px-1.5 py-1 rounded-xl border-2 border-white/15 bg-slate-900/80 text-white overflow-hidden">
         <span class="absolute top-0.5 left-1 text-[9px] font-bold text-slate-400 hidden sm:inline">${t.key}</span>
         <span class="tower-count absolute top-0.5 right-0.5 sm:right-1 text-[8px] sm:text-[10px] font-extrabold px-1 rounded bg-slate-950/85 text-sky-200 tabular-nums">0/${maxCap}</span>
         <img src="${getBldgSpriteUrl(pf.key, t.id)}" alt="${t.shortName}" class="w-8 h-8 sm:w-11 sm:h-11 object-contain drop-shadow mt-1 sm:mt-0" />
@@ -224,7 +226,9 @@ function updateInspector() {
     const effDmg = Math.round(spec.dmg * f.dmgMult * (1 + (tile.tower.level - 1) * 0.35));
     document.getElementById('inspStats').textContent = `HP ${Math.ceil(tile.tower.hp)}/${tile.tower.maxHp} • ยิง ${effDmg} • ${spec.desc}`;
   } else {
-    document.getElementById('inspStats').textContent = `HP ${Math.ceil(tile.tower.hp)}/${tile.tower.maxHp} • ${spec ? spec.desc : ''}`;
+    const uSpec = spec && spec.unitType ? getUnitSpecForFaction(spec.unitType, f.key) : null;
+    const extra = uSpec && uSpec.traitText ? uSpec.traitText : (spec ? spec.desc : '');
+    document.getElementById('inspStats').textContent = `HP ${Math.ceil(tile.tower.hp)}/${tile.tower.maxHp} • ${extra}`;
   }
 
   const upgBtn = document.getElementById('upgradeTowerBtn');
