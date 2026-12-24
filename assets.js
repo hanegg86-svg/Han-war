@@ -200,7 +200,7 @@ const UNIT_SPECS = {
   siege:   { hp: 135, dmg: 20, speed: 20, range: 25, atkCd: 1.75, radius: 10,  aoe: 38, towerMult: 2.0 }
 };
 
-const MAX_HERO_LEVEL = 5;
+const MAX_HERO_LEVEL = 7;
 
 const HERO_SPECS = {
   earth: [
@@ -395,6 +395,84 @@ function getHeroStats(faction, level, heroIdx = 0) {
     dmg: Math.round(spec.dmg * faction.dmgMult * (1 + (lv - 1) * 0.15)),
     selfRegen: spec.selfRegen * (1 + (lv - 1) * 0.10)
   };
+}
+
+const SPELL_SPECS = {
+  earth: {
+    id: 'earth',
+    name: 'พฤกษาฟื้นคืน',
+    shortName: 'ฟื้นคืน',
+    icon: '🌿',
+    cost: 95,
+    cooldown: 26,
+    radius: 2.6,
+    color: '#4ade80',
+    glowColor: 'rgba(74, 222, 128, 0.32)',
+    healPct: 0.45,
+    towerRepairPct: 0.35,
+    boostDur: 5.0,
+    slowDur: 3.0,
+    unitDmg: 0,
+    towerDmg: 0,
+    desc: 'ฮีลทัพ + ซ่อมป้อม + บัฟความเร็ว และสโลว์ศัตรูในพื้นที่'
+  },
+  fire: {
+    id: 'fire',
+    name: 'ฝนอุกกาบาต',
+    shortName: 'อุกกาบาต',
+    icon: '☄️',
+    cost: 110,
+    cooldown: 28,
+    radius: 2.4,
+    color: '#f97316',
+    glowColor: 'rgba(249, 115, 22, 0.34)',
+    healPct: 0,
+    towerRepairPct: 0,
+    boostDur: 0,
+    slowDur: 0,
+    unitDmg: 115,
+    towerDmg: 135,
+    desc: 'เรียกอุกกาบาตถล่มศัตรูและป้อมรุนแรงในพื้นที่'
+  },
+  water: {
+    id: 'water',
+    name: 'พายุหิมะเยือกแข็ง',
+    shortName: 'พายุหิมะ',
+    icon: '❄️',
+    cost: 95,
+    cooldown: 25,
+    radius: 2.8,
+    color: '#38bdf8',
+    glowColor: 'rgba(56, 189, 248, 0.32)',
+    healPct: 0,
+    towerRepairPct: 0,
+    boostDur: 0,
+    slowDur: 6.0,
+    unitDmg: 65,
+    towerDmg: 55,
+    desc: 'สร้างความเสียหายน้ำแข็ง + แช่แข็งสโลว์ศัตรูทั้งพื้นที่ 6 วิ'
+  },
+  wind: {
+    id: 'wind',
+    name: 'พายุสายฟ้าคำราม',
+    shortName: 'สายฟ้า',
+    icon: '⚡',
+    cost: 100,
+    cooldown: 24,
+    radius: 2.6,
+    color: '#facc15',
+    glowColor: 'rgba(250, 204, 21, 0.32)',
+    healPct: 0,
+    towerRepairPct: 0,
+    boostDur: 6.5,
+    slowDur: 0,
+    unitDmg: 85,
+    towerDmg: 75,
+    desc: 'ฟาดสายฟ้าใส่ศัตรู + เร่งความเร็วทัพฝ่ายเราในพื้นที่'
+  }
+};
+function getSpellSpec(factionKey) {
+  return SPELL_SPECS[factionKey] || SPELL_SPECS.earth;
 }
 
 const MAP_RADIUS = 9; // 271 hex tiles (~1.5x larger world for longer tactical matches!)
@@ -846,6 +924,24 @@ const AudioFX = {
     this.playNoise(0.32, 520, 0.10);
   },
   error()    { this.playTone(180, 120, 0.14, 'sawtooth', 0.07); },
+  spell(fk)  {
+    if (fk === 'fire') {
+      this.playTone(220, 58, 0.42, 'sawtooth', 0.11);
+      this.playNoise(0.36, 420, 0.12);
+    } else if (fk === 'water') {
+      this.playTone(760, 420, 0.32, 'sine', 0.095);
+      this.playNoise(0.28, 1800, 0.08);
+      setTimeout(() => this.playTone(980, 620, 0.25, 'triangle', 0.08), 90);
+    } else if (fk === 'wind') {
+      this.playTone(880, 180, 0.22, 'sawtooth', 0.10);
+      this.playNoise(0.24, 2400, 0.11);
+      setTimeout(() => this.playTone(620, 1240, 0.22, 'triangle', 0.09), 100);
+    } else {
+      [392, 523.25, 659.25, 783.99].forEach((freq, i) => {
+        setTimeout(() => this.playTone(freq, freq * 1.03, 0.22, 'sine', 0.085), i * 65);
+      });
+    }
+  },
   event()    { this.playTone(260, 520, 0.25, 'triangle', 0.11); setTimeout(() => this.playTone(390, 780, 0.35, 'sine', 0.11), 140); },
   startBattle() {
     this.playTone(293.66, 293.66, 0.18, 'triangle', 0.09);

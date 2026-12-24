@@ -400,6 +400,72 @@ function render() {
     ctx.restore();
   }
 
+  for (const ef of state.spellEffects) {
+    const sc = worldToScreen(ef.wx, ef.wy);
+    const prog = 1 - Math.max(0, ef.life / ef.maxLife);
+    const alpha = Math.max(0, 1 - prog * prog);
+    const rx = ef.radius * currentHexSize();
+    const ry = rx * ISO_SCALE_Y;
+    ctx.save();
+    ctx.translate(sc.x, sc.y);
+    ctx.globalAlpha = alpha * 0.45;
+    ctx.fillStyle = ef.glowColor || ef.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * (0.35 + prog * 0.65), ry * (0.35 + prog * 0.65), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = alpha * 0.95;
+    ctx.strokeStyle = ef.color;
+    ctx.lineWidth = Math.max(2, 5 * (1 - prog) * cam.zoom);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * (0.25 + prog * 0.8), ry * (0.25 + prog * 0.8), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (ef.kind === 'wind' && prog < 0.55) {
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3 * cam.zoom;
+      for (let b = 0; b < 3; b++) {
+        const ox = (b - 1) * rx * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(ox, -140 * cam.zoom);
+        ctx.lineTo(ox + 12 * cam.zoom, -80 * cam.zoom);
+        ctx.lineTo(ox - 10 * cam.zoom, -35 * cam.zoom);
+        ctx.lineTo(ox, 0);
+        ctx.stroke();
+      }
+    } else if (ef.kind === 'fire' && prog < 0.6) {
+      ctx.fillStyle = '#fef08a';
+      ctx.globalAlpha = (1 - prog / 0.6) * 0.85;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 0.45 * (1 - prog * 0.5), ry * 0.45 * (1 - prog * 0.5), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  if (state.spellTargeting && state.hoverWorld) {
+    const pf = state.factions[state.playerFaction];
+    if (pf) {
+      const sp = getSpellSpec(pf.key);
+      const sc = worldToScreen(state.hoverWorld.x, state.hoverWorld.y);
+      const rx = sp.radius * currentHexSize();
+      const ry = rx * ISO_SCALE_Y;
+      ctx.save();
+      ctx.translate(sc.x, sc.y);
+      ctx.fillStyle = sp.glowColor;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = sp.color;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   for (const pt of state.particles) {
     const sc = worldToScreen(pt.wx, pt.wy);
     ctx.save();
@@ -748,9 +814,57 @@ function updateHeroPanel() {
   }
 }
 
+function updateSpellUI() {
+  const pf = state.factions[state.playerFaction];
+  if (!pf) return;
+  const sp = getSpellSpec(pf.key);
+  const btn = document.getElementById('spellQuickBtn');
+  const iconEl = document.getElementById('spellQuickIcon');
+  const nameEl = document.getElementById('spellQuickName');
+  const badgeEl = document.getElementById('spellQuickBadge');
+  const banner = document.getElementById('spellTargetBanner');
+  const targetText = document.getElementById('spellTargetText');
+
+  if (iconEl) iconEl.textContent = sp.icon;
+  if (nameEl) nameEl.textContent = sp.shortName;
+
+  const cd = pf.spellCooldown || 0;
+  const canAfford = pf.gold >= sp.cost;
+  if ((cd > 0 || !canAfford) && state.spellTargeting) {
+    state.spellTargeting = false;
+  }
+
+  if (btn) {
+    btn.title = `${sp.icon} ${sp.name} (${sp.cost}🪙 • คูลดาวน์ ${sp.cooldown}s) — ${sp.desc} (Q)`;
+    btn.disabled = cd > 0 || !canAfford;
+    btn.classList.toggle('ring-2', state.spellTargeting);
+    btn.classList.toggle('ring-purple-300', state.spellTargeting);
+    btn.classList.toggle('bg-purple-900/80', state.spellTargeting);
+  }
+  if (badgeEl) {
+    if (cd > 0) {
+      badgeEl.textContent = `⏳ ${Math.ceil(cd)}s`;
+      badgeEl.className = 'text-[9px] sm:text-[10px] font-extrabold text-sky-300 leading-tight whitespace-nowrap';
+    } else if (state.spellTargeting) {
+      badgeEl.textContent = '🎯 เลือกจุด';
+      badgeEl.className = 'text-[9px] sm:text-[10px] font-extrabold text-purple-200 leading-tight whitespace-nowrap';
+    } else {
+      badgeEl.textContent = `${sp.cost}🪙`;
+      badgeEl.className = `text-[9px] sm:text-[10px] font-extrabold ${canAfford ? 'text-amber-300' : 'text-rose-300'} leading-tight whitespace-nowrap`;
+    }
+  }
+  if (banner) {
+    banner.classList.toggle('hidden', !state.spellTargeting);
+    if (targetText && state.spellTargeting) {
+      targetText.textContent = `${sp.icon} แตะบนแผนที่เพื่อร่าย "${sp.name}" (${sp.cost}🪙)`;
+    }
+  }
+}
+
 function updateHUD() {
   const pf = state.factions[state.playerFaction];
   if (!pf) return;
+  updateSpellUI();
   document.getElementById('yearDisplay').textContent = Math.floor(state.year);
   document.getElementById('goldDisplay').textContent = Math.floor(pf.gold);
   document.getElementById('incomeDisplay').textContent = `+${pf.income.toFixed(1)}/s`;
@@ -877,6 +991,8 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
+  const rect = canvas.getBoundingClientRect();
+  state.hoverWorld = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
   const t = getTileAtScreen(e.clientX, e.clientY);
   state.hoverTileKey = t ? t.key : null;
 });
@@ -906,6 +1022,18 @@ canvas.addEventListener('wheel', (e) => {
 function handleTapTile(clientX, clientY) {
   if (!state.started || state.paused || state.gameOver) return;
   AudioFX.unlock();
+
+  if (state.spellTargeting) {
+    const rect = canvas.getBoundingClientRect();
+    const w = screenToWorld(clientX - rect.left, clientY - rect.top);
+    const ok = castClanSpell(state.playerFaction, w.x, w.y);
+    if (!ok) AudioFX.error();
+    state.spellTargeting = false;
+    updateSpellUI();
+    updateHUD();
+    return;
+  }
+
   const tile = getTileAtScreen(clientX, clientY);
   if (!tile) { state.selectedTileKey = null; updateInspector(); closeHeroPanel(); return; }
 
@@ -1004,6 +1132,35 @@ document.getElementById('closeHeroBtn').addEventListener('click', () => {
   closeHeroPanel();
 });
 
+function toggleSpellTargeting() {
+  if (!state.started || state.paused || state.gameOver) return;
+  const pf = state.factions[state.playerFaction];
+  if (!pf || !pf.alive) return;
+  const sp = getSpellSpec(pf.key);
+  if ((pf.spellCooldown || 0) > 0 || pf.gold < sp.cost) {
+    AudioFX.error();
+    return;
+  }
+  state.spellTargeting = !state.spellTargeting;
+  if (state.spellTargeting) {
+    state.selectedBuildId = null;
+    state.selectedTileKey = null;
+    updateInspector();
+    closeHeroPanel();
+  }
+  AudioFX.click();
+  updateHUD();
+}
+document.getElementById('spellQuickBtn').addEventListener('click', () => {
+  AudioFX.unlock();
+  toggleSpellTargeting();
+});
+document.getElementById('cancelSpellBtn').addEventListener('click', () => {
+  AudioFX.click();
+  state.spellTargeting = false;
+  updateSpellUI();
+});
+
 // Camera buttons
 document.getElementById('zoomInBtn').addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); cam.zoom *= 1.18; clampCamera(); });
 document.getElementById('zoomOutBtn').addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); cam.zoom *= 0.85; clampCamera(); });
@@ -1030,6 +1187,7 @@ function returnToMainMenu() {
   AudioFX.unlock();
   AudioFX.menu();
   AudioFX.stopBGM();
+  state.spellTargeting = false;
   closeHeroPanel();
   document.getElementById('gameOverModal').classList.add('hidden');
   document.getElementById('startModal').classList.remove('hidden');
@@ -1094,10 +1252,14 @@ window.addEventListener('keydown', (e) => {
   if (e.key >= '1' && e.key <= '6') {
     const idx = Number(e.key) - 1;
     if (TOWER_TYPES[idx]) {
+      state.spellTargeting = false;
       selectBuildType(TOWER_TYPES[idx].id);
     }
   } else if (e.key === 'Escape') {
-    state.selectedBuildId = null; state.selectedTileKey = null; updateInspector(); closeHeroPanel(); updateHUD();
+    state.spellTargeting = false; state.selectedBuildId = null; state.selectedTileKey = null; updateInspector(); closeHeroPanel(); updateHUD();
+  } else if (e.key.toLowerCase() === 'q') {
+    AudioFX.unlock();
+    toggleSpellTargeting();
   } else if (e.key.toLowerCase() === 'h' || e.key.toLowerCase() === 'j') {
     if (state.started && !state.gameOver) {
       const hIdx = e.key.toLowerCase() === 'j' ? 1 : 0;

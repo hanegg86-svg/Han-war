@@ -70,9 +70,12 @@ let state = {
   projectiles: [],
   particles: [],
   floatingTexts: [],
+  spellEffects: [],
   selectedBuildId: 'barracks',
   selectedTileKey: null,
   hoverTileKey: null,
+  hoverWorld: null,
+  spellTargeting: false,
   bannerTimer: 0,
   lastTime: 0,
   ringPhase: 0,
@@ -165,8 +168,10 @@ function initGame(autoStart = false) {
   state.projectiles = [];
   state.particles = [];
   state.floatingTexts = [];
+  state.spellEffects = [];
   state.selectedTileKey = null;
   state.selectedHeroIdx = 0;
+  state.spellTargeting = false;
   state.bannerTimer = 0;
 
   state.stageId = lobby.stageId;
@@ -189,6 +194,7 @@ function initGame(autoStart = false) {
       percent: 0,
       unitsSpawned: 0,
       towersBuilt: 0,
+      spellCooldown: 0,
       heroes: [
         { unlocked: false, level: 1, alive: false },
         { unlocked: false, level: 1, alive: false }
@@ -684,6 +690,85 @@ function upgradeHero(factionId, heroIdx = 0) {
   return true;
 }
 
+function castClanSpell(factionId, wx, wy) {
+  const f = state.factions[factionId];
+  if (!f || !f.alive) return false;
+  const spell = getSpellSpec(f.key);
+  if ((f.spellCooldown || 0) > 0) return false;
+  if (f.gold < spell.cost) return false;
+
+  f.gold -= spell.cost;
+  f.spellCooldown = spell.cooldown;
+
+  const r = spell.radius;
+  for (let i = 0; i < state.units.length; i++) {
+    const u = state.units[i];
+    if (u.hp <= 0) continue;
+    const d = Math.hypot(u.wx - wx, u.wy - wy);
+    if (d > r) continue;
+
+    if (u.faction === factionId) {
+      if (spell.healPct > 0) {
+        const healAmt = Math.max(70, Math.round(u.maxHp * spell.healPct));
+        u.hp = Math.min(u.maxHp, u.hp + healAmt);
+      }
+      if (spell.boostDur > 0) {
+        u.boostTimer = Math.max(u.boostTimer || 0, spell.boostDur);
+      }
+    } else {
+      if (spell.unitDmg > 0) {
+        u.hp -= Math.round(spell.unitDmg * f.dmgMult);
+        u.hitFlash = 0.25;
+      }
+      if (spell.slowDur > 0) {
+        u.slowTimer = Math.max(u.slowTimer || 0, spell.slowDur);
+      }
+    }
+  }
+
+  for (let i = 0; i < state.tiles.length; i++) {
+    const t = state.tiles[i];
+    if (!t.tower) continue;
+    const d = Math.hypot(t.wx - wx, t.wy - wy);
+    if (d > r) continue;
+
+    if (t.owner === factionId) {
+      if (spell.towerRepairPct > 0 && t.tower.hp < t.tower.maxHp) {
+        t.tower.hp = Math.min(t.tower.maxHp, t.tower.hp + Math.round(t.tower.maxHp * spell.towerRepairPct));
+        t.tower.bounce = 0.6;
+      }
+    } else if (spell.towerDmg > 0) {
+      damageTower(t, Math.round(spell.towerDmg * f.dmgMult), factionId);
+    }
+  }
+
+  state.spellEffects.push({
+    kind: f.key,
+    wx,
+    wy,
+    radius: r,
+    color: spell.color,
+    glowColor: spell.glowColor,
+    life: 1.35,
+    maxLife: 1.35
+  });
+
+  for (let k = 0; k < 24; k++) {
+    const a = (Math.PI * 2 * k) / 24 + Math.random() * 0.25;
+    const dist = Math.random() * r * 0.85;
+    spawnParticles(wx + Math.cos(a) * dist, wy + Math.sin(a) * dist, spell.color, 2);
+  }
+
+  if (factionId === state.playerFaction) {
+    AudioFX.spell(f.key);
+    addFloatingText(wx, wy - 0.55, `${spell.icon} ${spell.name}! -${spell.cost}🪙`, spell.color);
+    updateHUD();
+  } else {
+    addFloatingText(wx, wy - 0.55, `${spell.icon} ${f.thaiName}: ${spell.shortName}!`, spell.color);
+  }
+  return true;
+}
+
 // =========================================================
 // 7. UNIT SPAWNING, AI & COMBAT
 // =========================================================
@@ -817,6 +902,29 @@ function updateAI(dt) {
       if (didHeroAction) continue;
     }
 
+    // AI Clan Spell casting
+    const aiSpell = getSpellSpec(f.key);
+    if ((f.spellCooldown || 0) <= 0 && f.gold >= aiSpell.cost + 40 && Math.random() < diff.aiHeroChance * 0.65) {
+      let bestTarget = null, bestCount = 2;
+      const isSupport = aiSpell.healPct > 0;
+      for (let idxU = 0; idxU < state.units.length; idxU++) {
+        const cand = state.units[idxU];
+        if (cand.hp <= 0) continue;
+        if (isSupport && (cand.faction !== f.id || cand.hp > cand.maxHp * 0.72)) continue;
+        if (!isSupport && cand.faction === f.id) continue;
+        let cnt = 0;
+        for (let j = 0; j < state.units.length; j++) {
+          const o = state.units[j];
+          if (o.hp <= 0) continue;
+          if (isSupport ? o.faction === f.id : o.faction !== f.id) {
+            if (Math.hypot(o.wx - cand.wx, o.wy - cand.wy) <= aiSpell.radius) cnt++;
+          }
+        }
+        if (cnt > bestCount) { bestCount = cnt; bestTarget = cand; }
+      }
+      if (bestTarget && castClanSpell(f.id, bestTarget.wx, bestTarget.wy)) continue;
+    }
+
     const upgradeChance = myTowers.length >= 6 ? Math.min(0.8, diff.aiUpgradeChance + 0.16) : diff.aiUpgradeChance;
     if (myTowers.length >= 2 && upgradable.length > 0 && Math.random() < upgradeChance) {
       const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
@@ -909,7 +1017,14 @@ function updateSimulation(dt) {
   }
 
   for (const f of state.factions) {
-    if (f.alive) f.gold += f.income * simDt;
+    if (f.alive) {
+      f.gold += f.income * simDt;
+      if (f.spellCooldown > 0) f.spellCooldown = Math.max(0, f.spellCooldown - simDt);
+    }
+  }
+  for (let i = state.spellEffects.length - 1; i >= 0; i--) {
+    state.spellEffects[i].life -= simDt;
+    if (state.spellEffects[i].life <= 0) state.spellEffects.splice(i, 1);
   }
 
   updateAI(simDt);

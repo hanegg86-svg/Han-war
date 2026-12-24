@@ -63,6 +63,19 @@
       <img id="heroQuickImg1" src="" alt="Hero 2" class="w-8 h-8 sm:w-10 sm:h-10 object-contain drop-shadow" />
       <span id="heroQuickBadge1" class="text-[9px] sm:text-[10px] font-extrabold text-sky-300 leading-tight whitespace-nowrap">⭐ ซื้อ</span>
     </button>
+    <button id="spellQuickBtn" class="hud-panel hover:bg-slate-800/90 disabled:opacity-50 rounded-2xl p-1.5 flex flex-col items-center gap-0.5 w-14 sm:w-16 border-2 border-purple-400/80 transition shadow-lg mt-0.5" title="ร่ายคาถาประจำเผ่า (Q)">
+      <span id="spellQuickIcon" class="text-xl sm:text-2xl leading-none drop-shadow">✨</span>
+      <span id="spellQuickName" class="text-[8px] sm:text-[9px] font-bold text-purple-200 leading-tight truncate max-w-full">คาถา</span>
+      <span id="spellQuickBadge" class="text-[9px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">95🪙</span>
+    </button>
+  </div>
+
+  <!-- Spell Targeting Banner -->
+  <div id="spellTargetBanner" class="hidden fixed bottom-28 sm:bottom-30 inset-x-0 z-30 px-2 flex justify-center pointer-events-none">
+    <div class="hud-panel rounded-full px-3 py-1.5 flex items-center gap-2 border-purple-400/80 bg-purple-950/90 pointer-events-auto animate-pop shadow-lg">
+      <span id="spellTargetText" class="text-[11px] sm:text-xs font-extrabold text-purple-100">✨ แตะตำแหน่งบนแผนที่เพื่อร่ายคาถา</span>
+      <button id="cancelSpellBtn" class="bg-slate-800 hover:bg-slate-700 text-rose-300 font-extrabold text-[10px] sm:text-xs px-2 py-0.5 rounded-full border border-rose-400/40 transition">ยกเลิก</button>
+    </div>
   </div>
 
   <!-- Right-Side Camera Controls (Zoom + Re-center) -->
@@ -82,7 +95,7 @@
     </div>
   </div>
 
-  <!-- Clan Hero Panel (Hero 1 & Hero 2: Summon / Paid Respawn / Upgrade Lv.1-5) -->
+  <!-- Clan Hero Panel (Hero 1 & Hero 2: Summon / Paid Respawn / Upgrade Lv.1-7) -->
   <div id="heroPanel" class="hidden fixed bottom-32 sm:bottom-32 inset-x-0 z-30 px-2 flex justify-center pointer-events-none">
     <div class="hud-panel rounded-2xl px-2.5 sm:px-3 py-2 flex flex-col gap-1.5 w-full max-w-md border-amber-300/70 pointer-events-auto animate-pop">
       <div class="flex items-center gap-1.5">
@@ -95,10 +108,10 @@
         <div class="leading-tight flex-1 min-w-0">
           <div class="flex items-center gap-1.5">
             <span id="heroPanelName" class="text-xs sm:text-sm font-extrabold text-amber-300 truncate">ราชันพฤกษา โกรธา</span>
-            <span id="heroPanelLevel" class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-lg bg-amber-400/20 text-amber-200 shrink-0">Lv.1/5</span>
+            <span id="heroPanelLevel" class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-lg bg-amber-400/20 text-amber-200 shrink-0">Lv.1/7</span>
           </div>
           <div id="heroPanelStats" class="text-[10px] sm:text-[11px] text-sky-200 truncate mt-0.5">HP 255 • ATK 19</div>
-          <div id="heroPanelDesc" class="text-[9px] sm:text-[10px] text-sky-100/80 truncate">เกิดจากฐานแรก • อัปเกรดได้สูงสุด 5 ระดับ</div>
+          <div id="heroPanelDesc" class="text-[9px] sm:text-[10px] text-sky-100/80 truncate">เกิดจากฐานแรก • อัปเกรดได้สูงสุด 7 ระดับ</div>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-1.5">
