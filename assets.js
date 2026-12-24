@@ -285,7 +285,13 @@ function getHeroRespawnCost(factionKey, level) {
   return Math.round(spec.respawnBaseCost + (level - 1) * 14);
 }
 function getHeroUpgradeCost(level) {
-  return Math.round(55 + level * 20 + Math.pow(level, 1.55) * 6);
+  return Math.round(80 + level * 35 + Math.pow(level, 1.65) * 9);
+}
+function getTowerBuildTime(spec) {
+  return Math.max(2.8, Math.round(((spec ? spec.cost : 50) / 18) * 10) / 10);
+}
+function getTowerUpgradeTime(currentLevel) {
+  return currentLevel === 1 ? 4.5 : 6.5;
 }
 function getHeroStats(faction, level) {
   const spec = HERO_SPECS[faction.key] || HERO_SPECS.earth;

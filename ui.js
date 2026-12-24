@@ -237,12 +237,20 @@ function drawTower(t) {
   ctx.fill();
 
   let topY = -hs * 1.4;
+  const isBuilding = !tw.isCastle && tw.buildTimer > 0;
+  const isUpgrading = !tw.isCastle && tw.upgradeTimer > 0;
   if (sprite) {
     const lvScale = tw.isCastle ? 1.0 : (1 + (tw.level - 1) * 0.08);
     const targetW = hs * (tw.isCastle ? 2.2 : 1.62) * scale * lvScale;
     const aspect = sprite.naturalHeight / sprite.naturalWidth;
     const dw = targetW, dh = targetW * aspect;
+    ctx.save();
+    if (isBuilding && tw.buildDuration > 0) {
+      const prog = Math.max(0, Math.min(1, 1 - tw.buildTimer / tw.buildDuration));
+      ctx.globalAlpha = 0.42 + prog * 0.50;
+    }
     ctx.drawImage(sprite, -dw / 2, -dh * 0.82, dw, dh);
+    ctx.restore();
     topY = -dh * 0.84;
   }
 
@@ -253,6 +261,30 @@ function drawTower(t) {
     ctx.strokeText('★'.repeat(tw.level), 0, topY - 4);
     ctx.fillText('★'.repeat(tw.level), 0, topY - 4);
     topY -= 14;
+  }
+
+  if (isBuilding || isUpgrading) {
+    const bw = hs * 1.05;
+    const bh = 7;
+    const by = topY - 10;
+    const dur = isBuilding ? (tw.buildDuration || 1) : (tw.upgradeDuration || 1);
+    const rem = isBuilding ? tw.buildTimer : tw.upgradeTimer;
+    const pct = Math.max(0, Math.min(1, 1 - rem / dur));
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.beginPath(); ctx.roundRect(-bw / 2, by, bw, bh, 3.5); ctx.fill();
+    ctx.fillStyle = isBuilding ? '#38bdf8' : '#fbbf24';
+    ctx.beginPath(); ctx.roundRect(-bw / 2 + 1, by + 1, Math.max(0, (bw - 2) * pct), bh - 2, 2.5); ctx.fill();
+
+    ctx.font = `800 ${Math.max(10, Math.round(11 * cam.zoom))}px "Noto Sans Thai", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+    ctx.lineWidth = 3;
+    const lbl = isBuilding ? `🔨 ${rem.toFixed(1)}s` : `⬆️ ${rem.toFixed(1)}s`;
+    ctx.strokeText(lbl, 0, by - 4);
+    ctx.fillStyle = isBuilding ? '#7dd3fc' : '#fde047';
+    ctx.fillText(lbl, 0, by - 4);
+    topY = by - 16;
   }
 
   if (tw.hp < tw.maxHp || tw.isCastle) {
@@ -596,8 +628,19 @@ function updateInspector() {
   }
 
   const upgBtn = document.getElementById('upgradeTowerBtn');
-  if (tile.tower.level >= MAX_TOWER_LEVEL) { upgBtn.textContent = 'MAX LV'; upgBtn.disabled = true; }
-  else { upgBtn.textContent = `อัปเกรด (${upgCost}🪙)`; upgBtn.disabled = f.gold < upgCost; }
+  if (tile.tower.buildTimer > 0) {
+    upgBtn.textContent = `กำลังสร้าง (${tile.tower.buildTimer.toFixed(1)}s)`;
+    upgBtn.disabled = true;
+  } else if (tile.tower.upgradeTimer > 0) {
+    upgBtn.textContent = `กำลังอัปเกรด (${tile.tower.upgradeTimer.toFixed(1)}s)`;
+    upgBtn.disabled = true;
+  } else if (tile.tower.level >= MAX_TOWER_LEVEL) {
+    upgBtn.textContent = 'MAX LV';
+    upgBtn.disabled = true;
+  } else {
+    upgBtn.textContent = `อัปเกรด (${upgCost}🪙)`;
+    upgBtn.disabled = f.gold < upgCost;
+  }
   document.getElementById('heroPanel').classList.add('hidden');
   box.classList.remove('hidden');
 }

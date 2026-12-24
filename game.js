@@ -471,7 +471,7 @@ function recalcTerritory() {
         }
       }
     }
-    if (t.tower && t.owner >= 0 && t.owner < n && t.tower.typeId === 'shrine') {
+    if (t.tower && !(t.tower.buildTimer > 0) && t.owner >= 0 && t.owner < n && t.tower.typeId === 'shrine') {
       shrineIncomes[t.owner] += 3 * t.tower.level;
     }
   }
@@ -503,22 +503,27 @@ function buildTower(tile, factionId, towerTypeId) {
   f.gold -= spec.cost;
   f.towersBuilt++;
   const maxHp = Math.round(spec.hp * f.hpMult);
+  const buildDuration = getTowerBuildTime(spec);
   tile.tower = {
     typeId: spec.id,
     isCastle: false,
     level: 1,
-    hp: maxHp,
+    hp: Math.round(maxHp * 0.4),
     maxHp,
     spawnTimer: spec.spawnInterval > 0 ? 1.5 : 0,
     spawnInterval: spec.spawnInterval,
     atkTimer: spec.isDefense ? 0.4 : 0,
-    bounce: 1.0
+    buildDuration,
+    buildTimer: buildDuration,
+    upgradeDuration: 0,
+    upgradeTimer: 0,
+    bounce: 0.6
   };
 
-  spawnParticles(tile.wx, tile.wy, f.colorLight, 10);
+  spawnParticles(tile.wx, tile.wy, f.colorLight, 8);
   if (factionId === state.playerFaction) {
-    AudioFX.build();
-    addFloatingText(tile.wx, tile.wy - 0.35, `-${spec.cost}🪙`, '#ffd54f');
+    AudioFX.click();
+    addFloatingText(tile.wx, tile.wy - 0.35, `🔨 กำลังสร้าง (${buildDuration.toFixed(1)}s)`, '#7dd3fc');
   }
   recalcTerritory();
   return true;
@@ -526,24 +531,23 @@ function buildTower(tile, factionId, towerTypeId) {
 
 function upgradeTower(tile, factionId) {
   if (!tile || !tile.tower || tile.tower.isCastle || tile.owner !== factionId) return false;
+  if (tile.tower.buildTimer > 0 || tile.tower.upgradeTimer > 0) return false;
   if (tile.tower.level >= MAX_TOWER_LEVEL) return false;
   const f = state.factions[factionId];
   const cost = getTowerUpgradeCost(tile.tower, f ? f.key : null);
   if (f.gold < cost) return false;
 
   f.gold -= cost;
-  tile.tower.level++;
-  const oldMax = tile.tower.maxHp;
-  tile.tower.maxHp = Math.round(oldMax * 1.38);
-  tile.tower.hp += (tile.tower.maxHp - oldMax);
-  tile.tower.bounce = 1.0;
+  const upgTime = getTowerUpgradeTime(tile.tower.level);
+  tile.tower.upgradeDuration = upgTime;
+  tile.tower.upgradeTimer = upgTime;
+  tile.tower.bounce = 0.5;
 
-  spawnParticles(tile.wx, tile.wy, '#ffd54f', 14);
+  spawnParticles(tile.wx, tile.wy, '#ffd54f', 8);
   if (factionId === state.playerFaction) {
-    AudioFX.upgrade();
-    addFloatingText(tile.wx, tile.wy - 0.4, `LV.${tile.tower.level}!`, '#ffd54f');
+    AudioFX.click();
+    addFloatingText(tile.wx, tile.wy - 0.4, `⬆️ กำลังอัปเกรด (${upgTime.toFixed(1)}s)`, '#ffd54f');
   }
-  recalcTerritory();
   updateInspector();
   return true;
 }
@@ -781,7 +785,7 @@ function updateAI(dt) {
     const ownedTiles = state.tiles.filter(t => t.owner === f.id && !t.isVoid);
     const emptyTiles = ownedTiles.filter(t => !t.tower);
     const myTowers = ownedTiles.filter(t => t.tower && !t.tower.isCastle);
-    const upgradable = myTowers.filter(t => t.tower.level < MAX_TOWER_LEVEL);
+    const upgradable = myTowers.filter(t => t.tower.level < MAX_TOWER_LEVEL && !(t.tower.buildTimer > 0) && !(t.tower.upgradeTimer > 0));
 
     const typeCounts = {};
     for (const t of myTowers) {
@@ -910,6 +914,42 @@ function updateSimulation(dt) {
         spawnUnit(t.owner, 'footman', t.wx, t.wy, 1);
       }
     } else {
+      if (t.tower.buildTimer > 0) {
+        t.tower.buildTimer = Math.max(0, t.tower.buildTimer - simDt);
+        if (t.tower.buildDuration > 0) {
+          t.tower.hp = Math.min(t.tower.maxHp, t.tower.hp + (t.tower.maxHp * 0.6 / t.tower.buildDuration) * simDt);
+        }
+        if (t.tower.buildTimer <= 0) {
+          t.tower.bounce = 1.0;
+          spawnParticles(t.wx, t.wy, '#4ade80', 10);
+          if (t.owner === state.playerFaction) {
+            AudioFX.build();
+            addFloatingText(t.wx, t.wy - 0.35, 'สร้างเสร็จ!', '#86efac');
+          }
+          recalcTerritory();
+          if (state.selectedTileKey === t.key) updateInspector();
+        }
+        continue;
+      }
+      if (t.tower.upgradeTimer > 0) {
+        t.tower.upgradeTimer = Math.max(0, t.tower.upgradeTimer - simDt);
+        if (t.tower.upgradeTimer <= 0) {
+          t.tower.level++;
+          const oldMax = t.tower.maxHp;
+          t.tower.maxHp = Math.round(oldMax * 1.38);
+          t.tower.hp += (t.tower.maxHp - oldMax);
+          t.tower.bounce = 1.0;
+          spawnParticles(t.wx, t.wy, '#ffd54f', 16);
+          if (t.owner === state.playerFaction) {
+            AudioFX.upgrade();
+            addFloatingText(t.wx, t.wy - 0.4, `LV.${t.tower.level}!`, '#ffd54f');
+          }
+          recalcTerritory();
+          if (state.selectedTileKey === t.key) updateInspector();
+        }
+        continue;
+      }
+
       const spec = getTowerSpecForFaction(t.tower.typeId, f.key);
       if (spec && spec.unitType) {
         const rateMult = 1 + (t.tower.level - 1) * 0.25;
