@@ -97,11 +97,11 @@ const ALL_FACTIONS = [
   }
 ];
 
-// 3 symmetric 120-degree triangle spawns on MAP_RADIUS=9 island (~1.5x larger map)
+// 3 symmetric 120-degree triangle spawns on MAP_RADIUS=12 island (~1.5x larger map again)
 const TRIANGLE_SPAWNS = [
-  { q: -7, r: 7 },  // Bottom-Left (Player default comfortable view)
-  { q: 0,  r: -7 }, // Top
-  { q: 7,  r: 0 }   // Bottom-Right
+  { q: -9, r: 9 },  // Bottom-Left (Player default comfortable view)
+  { q: 0,  r: -9 }, // Top
+  { q: 9,  r: 0 }   // Bottom-Right
 ];
 
 const DEFENSE_SPECS = {
@@ -475,7 +475,7 @@ function getSpellSpec(factionKey) {
   return SPELL_SPECS[factionKey] || SPELL_SPECS.earth;
 }
 
-const MAP_RADIUS = 9; // 271 hex tiles (~1.5x larger world for longer tactical matches!)
+const MAP_RADIUS = 12; // 469 hex tiles (~1.5x+ larger world for epic long tactical matches!)
 const VOID_OPEN_YEAR = 100;
 const WIN_PERCENT = 75;
 const MAX_TOWERS_PER_TYPE = 2;

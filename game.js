@@ -10,7 +10,7 @@ const cam = {
   x: 0, // world-space offset in pixels (at zoom=1)
   y: 0,
   zoom: 1.0,
-  minZoom: 0.36,
+  minZoom: 0.26,
   maxZoom: 1.85
 };
 
@@ -228,7 +228,7 @@ function initGame(autoStart = false) {
   };
 
   if (state.stageId === 1) {
-    // Stage 1: Circular Floating Island (271 tiles, ~1.6x larger) with Center Void + 9 Resource Hotspots
+    // Stage 1: Circular Floating Island (469 tiles) with Center Void + 13 Resource Hotspots
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
       const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
       const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
@@ -237,7 +237,7 @@ function initGame(autoStart = false) {
         const pos = axialToWorld(q, r);
         const tile = {
           q, r, key: tileKey(q, r), wx: pos.x, wy: pos.y,
-          owner: -1, isVoid: distCenter <= 2, isGoldNode: distCenter === 0,
+          owner: -1, isVoid: distCenter <= 3, isGoldNode: distCenter === 0,
           isBridge: false, isCitadel: false, isBoostPad: false,
           isVolcanic: false, isOasis: false, resourceType: null,
           tower: null, decoSeed: Math.abs((q * 73 + r * 31) % 100) / 100, captureAnim: 0
@@ -247,17 +247,20 @@ function initGame(autoStart = false) {
       }
     }
     setResource(0, 0, 'relic_vault');
-    setResource(-4, 0, 'ancient_tree');
-    setResource(4, -4, 'gold_mine');
-    setResource(0, 4, 'mana_crystal');
-    setResource(-4, 4, 'gold_mine');
-    setResource(0, -4, 'ancient_tree');
-    setResource(4, 0, 'mana_crystal');
-    setResource(-7, 0, 'volcanic_forge');
-    setResource(7, -7, 'volcanic_forge');
-    setResource(0, 7, 'volcanic_forge');
+    setResource(-5, 0, 'ancient_tree');
+    setResource(5, -5, 'gold_mine');
+    setResource(0, 5, 'mana_crystal');
+    setResource(-5, 5, 'gold_mine');
+    setResource(0, -5, 'ancient_tree');
+    setResource(5, 0, 'mana_crystal');
+    setResource(-9, 0, 'volcanic_forge');
+    setResource(9, -9, 'volcanic_forge');
+    setResource(0, 9, 'volcanic_forge');
+    setResource(-8, 4, 'gold_mine');
+    setResource(4, -8, 'gold_mine');
+    setResource(4, 4, 'gold_mine');
   } else if (state.stageId === 2) {
-    // Stage 2: Sky Citadel Archipelago (~1.5x larger: 3 Home Islands + Golden Center + 6 Stone Bridges)
+    // Stage 2: Sky Citadel Archipelago (Expanded: 3 Home Islands + Golden Center + 6 Stone Bridges)
     state.voidOpen = true;
     const kindMap = new Map();
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
@@ -266,12 +269,12 @@ function initGame(autoStart = false) {
       for (let r = r1; r <= r2; r++) {
         const dCenter = hexDist(q, r, 0, 0);
         const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
-        if (dCenter <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
-        else if (Math.min(...dSpawns) <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
+        if (dCenter <= 3) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
+        else if (Math.min(...dSpawns) <= 3) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
       }
     }
     const boostKeys = new Set();
-    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 3, boostKeys));
+    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 5, boostKeys));
     const pairs = [[TRIANGLE_SPAWNS[0], TRIANGLE_SPAWNS[1]], [TRIANGLE_SPAWNS[1], TRIANGLE_SPAWNS[2]], [TRIANGLE_SPAWNS[2], TRIANGLE_SPAWNS[0]]];
     pairs.forEach(([a, b]) => addBridgeLine(kindMap, a, b));
 
@@ -292,14 +295,14 @@ function initGame(autoStart = false) {
       state.tileMap.set(tile.key, tile);
     }
     setResource(0, 0, 'relic_vault');
-    setResource(-2, 0, 'mana_crystal');
-    setResource(2, -2, 'gold_mine');
-    setResource(0, 2, 'ancient_tree');
-    setResource(-4, 0, 'gold_mine');
-    setResource(4, -4, 'ancient_tree');
-    setResource(0, 4, 'mana_crystal');
+    setResource(-3, 0, 'mana_crystal');
+    setResource(3, -3, 'gold_mine');
+    setResource(0, 3, 'ancient_tree');
+    setResource(-5, 5, 'gold_mine');
+    setResource(0, -5, 'ancient_tree');
+    setResource(5, 0, 'mana_crystal');
   } else if (state.stageId === 3) {
-    // Stage 3: Volcanic Caldera Ring (~1.5x larger: Outer Basalt Ring + 3 Inner Lava Bridges + Golden Relic Core)
+    // Stage 3: Volcanic Caldera Ring (Expanded: Outer Basalt Ring + 3 Inner Lava Bridges + Golden Relic Core)
     state.voidOpen = true;
     const kindMap = new Map();
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
@@ -308,15 +311,15 @@ function initGame(autoStart = false) {
       for (let r = r1; r <= r2; r++) {
         const dCenter = hexDist(q, r, 0, 0);
         const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
-        if (dCenter <= 2) {
+        if (dCenter <= 3) {
           kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
-        } else if (Math.min(...dSpawns) <= 2 || (dCenter >= 5 && dCenter <= 8)) {
+        } else if (Math.min(...dSpawns) <= 3 || (dCenter >= 7 && dCenter <= 11)) {
           kindMap.set(tileKey(q, r), { q, r, kind: 'volcanic' });
         }
       }
     }
     const boostKeys = new Set();
-    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 3, boostKeys));
+    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 5, boostKeys));
 
     for (const entry of kindMap.values()) {
       const { q, r, kind } = entry;
@@ -338,17 +341,20 @@ function initGame(autoStart = false) {
     }
     // Rich volcanic ring hotspots (120-degree symmetric)
     setResource(0, 0, 'relic_vault');
-    setResource(-7, 0, 'volcanic_forge');
-    setResource(7, -7, 'volcanic_forge');
-    setResource(0, 7, 'volcanic_forge');
-    setResource(-6, 3, 'gold_mine');
-    setResource(3, -6, 'gold_mine');
-    setResource(3, 3, 'gold_mine');
+    setResource(-9, 0, 'volcanic_forge');
+    setResource(9, -9, 'volcanic_forge');
+    setResource(0, 9, 'volcanic_forge');
+    setResource(-8, 4, 'gold_mine');
+    setResource(4, -8, 'gold_mine');
+    setResource(4, 4, 'gold_mine');
+    setResource(-5, 5, 'mana_crystal');
+    setResource(0, -5, 'mana_crystal');
+    setResource(5, 0, 'mana_crystal');
   } else {
-    // Stage 4: Twin Crystal Oasis Archipelago (~1.5x larger: 3 Home Islands + 3 Lush Crystal Oases + Golden Sanctuary)
+    // Stage 4: Twin Crystal Oasis Archipelago (Expanded: 3 Home Islands + 3 Lush Crystal Oases + Golden Sanctuary)
     state.voidOpen = true;
     const kindMap = new Map();
-    const oases = [{ q: -7, r: 0 }, { q: 7, r: -7 }, { q: 0, r: 7 }];
+    const oases = [{ q: -9, r: 0 }, { q: 9, r: -9 }, { q: 0, r: 9 }];
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
       const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
       const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
@@ -356,9 +362,9 @@ function initGame(autoStart = false) {
         const dCenter = hexDist(q, r, 0, 0);
         const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
         const dOases = oases.map(o => hexDist(q, r, o.q, o.r));
-        if (dCenter <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
-        else if (Math.min(...dOases) <= 1) kindMap.set(tileKey(q, r), { q, r, kind: 'oasis' });
-        else if (Math.min(...dSpawns) <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
+        if (dCenter <= 3) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
+        else if (Math.min(...dOases) <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'oasis' });
+        else if (Math.min(...dSpawns) <= 3) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
       }
     }
     const boostKeys = new Set();
@@ -370,7 +376,7 @@ function initGame(autoStart = false) {
     addBridgeLine(kindMap, TRIANGLE_SPAWNS[2], oases[1]);
     addBridgeLine(kindMap, TRIANGLE_SPAWNS[2], oases[2]);
     // Connect each Crystal Oasis to the Central Golden Sanctuary with a Boost Pad
-    oases.forEach(o => addBridgeLine(kindMap, { q: 0, r: 0 }, o, 3, boostKeys));
+    oases.forEach(o => addBridgeLine(kindMap, { q: 0, r: 0 }, o, 5, boostKeys));
 
     for (const entry of kindMap.values()) {
       const { q, r, kind } = entry;
@@ -392,15 +398,15 @@ function initGame(autoStart = false) {
     }
     // High-value resource oases + Golden Sanctuary center
     setResource(0, 0, 'relic_vault');
-    setResource(-7, 0, 'mana_crystal');
-    setResource(7, -7, 'mana_crystal');
-    setResource(0, 7, 'mana_crystal');
-    setResource(-6, 0, 'ancient_tree');
-    setResource(6, -6, 'ancient_tree');
-    setResource(0, 6, 'ancient_tree');
-    setResource(-7, 1, 'gold_mine');
-    setResource(6, -7, 'gold_mine');
-    setResource(1, 6, 'gold_mine');
+    setResource(-9, 0, 'mana_crystal');
+    setResource(9, -9, 'mana_crystal');
+    setResource(0, 9, 'mana_crystal');
+    setResource(-7, 0, 'ancient_tree');
+    setResource(7, -7, 'ancient_tree');
+    setResource(0, 7, 'ancient_tree');
+    setResource(-9, 2, 'gold_mine');
+    setResource(7, -9, 'gold_mine');
+    setResource(2, 7, 'gold_mine');
   }
 
   // Place 3 Main Castles + initial territory ring
