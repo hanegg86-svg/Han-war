@@ -10,7 +10,7 @@ const cam = {
   x: 0, // world-space offset in pixels (at zoom=1)
   y: 0,
   zoom: 1.0,
-  minZoom: 0.48,
+  minZoom: 0.36,
   maxZoom: 1.85
 };
 
@@ -18,21 +18,21 @@ const STAGES = [
   {
     id: 1,
     name: 'ด่าน 1: เกาะ The Void',
-    shortDesc: 'เกาะใหญ่ 169 ช่อง • Void เปิดปี 100 + แหล่งแร่รอบเกาะ',
+    shortDesc: 'เกาะใหญ่ 271 ช่อง • Void เปิดปี 100 + แหล่งแร่รอบเกาะ',
     badge: '🌋 เกาะวงกลม',
     thumbKey: 'map_stage1_thumb'
   },
   {
     id: 2,
     name: 'ด่าน 2: หมู่เกาะป้อมนภา',
-    shortDesc: '3 เกาะแยก • สะพานคอขวด + แท่นลมเร่งสปีด',
+    shortDesc: '3 เกาะแยกขยายใหญ่ • สะพานคอขวด + แท่นลมเร่งสปีด',
     badge: '☁️ สะพานนภา',
     thumbKey: 'map_stage2_thumb'
   },
   {
     id: 3,
     name: 'ด่าน 3: วงแหวนภูเขาไฟ',
-    shortDesc: 'วงแหวนบะซอลต์รอบบ่อลาวา • ชิงบ่อหลอมและวิหารกลาง',
+    shortDesc: 'วงแหวนบะซอลต์ขนาดใหญ่ • ชิงบ่อหลอมและวิหารกลาง',
     badge: '🔥 วงแหวนลาวา',
     thumbKey: 'map_stage3_thumb'
   },
@@ -45,15 +45,17 @@ const STAGES = [
   }
 ];
 
-// Pre-match lobby selection: stage + 1 player + 2 AI from ALL_FACTIONS
+// Pre-match lobby selection: stage + difficulty + 1 player + 2 AI from ALL_FACTIONS
 let lobby = {
   stageId: 1,
+  difficultyId: 'normal',
   playerMasterId: 0,      // Earth
   aiMasterIds: [1, 2]     // Fire, Water
 };
 
 let state = {
   stageId: 1,
+  difficultyId: 'normal',
   started: false,
   paused: false,
   gameOver: false,
@@ -77,6 +79,10 @@ let state = {
   uiSyncTimer: 0,
   nextUnitId: 1
 };
+
+function getCurrentDifficulty() {
+  return DIFFICULTIES.find(d => d.id === state.difficultyId) || DIFFICULTIES[1];
+}
 
 // =========================================================
 // 4. HEX MATH & CAMERA PROJECTION
@@ -162,10 +168,17 @@ function initGame(autoStart = false) {
   state.selectedTileKey = null;
   state.bannerTimer = 0;
 
+  state.stageId = lobby.stageId;
+  state.difficultyId = lobby.difficultyId || 'normal';
+  const diff = getCurrentDifficulty();
+
   state.factions = activeMasterIds.map((mId, idx) => {
     const base = ALL_FACTIONS[mId];
+    const isAI = idx !== 0;
     return {
       ...base,
+      hpMult: base.hpMult * (isAI ? diff.aiHpMult : 1.0),
+      dmgMult: base.dmgMult * (isAI ? diff.aiDmgMult : 1.0),
       id: idx,
       startAxial: TRIANGLE_SPAWNS[idx],
       gold: 95,
@@ -178,11 +191,9 @@ function initGame(autoStart = false) {
       heroUnlocked: false,
       heroLevel: 1,
       heroAlive: false,
-      aiTimer: 2.2 + Math.random() * 1.8
+      aiTimer: (2.2 + Math.random() * 1.8) * diff.aiThinkMult
     };
   });
-
-  state.stageId = lobby.stageId;
 
   const setResource = (q, r, typeId) => {
     const t = state.tileMap.get(tileKey(q, r));
@@ -209,7 +220,7 @@ function initGame(autoStart = false) {
   };
 
   if (state.stageId === 1) {
-    // Stage 1: Circular Floating Island (169 tiles) with Center Void + 6 Resource Hotspots
+    // Stage 1: Circular Floating Island (271 tiles, ~1.6x larger) with Center Void + 9 Resource Hotspots
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
       const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
       const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
@@ -218,7 +229,7 @@ function initGame(autoStart = false) {
         const pos = axialToWorld(q, r);
         const tile = {
           q, r, key: tileKey(q, r), wx: pos.x, wy: pos.y,
-          owner: -1, isVoid: distCenter <= 1, isGoldNode: distCenter === 0,
+          owner: -1, isVoid: distCenter <= 2, isGoldNode: distCenter === 0,
           isBridge: false, isCitadel: false, isBoostPad: false,
           isVolcanic: false, isOasis: false, resourceType: null,
           tower: null, decoSeed: Math.abs((q * 73 + r * 31) % 100) / 100, captureAnim: 0
@@ -228,14 +239,17 @@ function initGame(autoStart = false) {
       }
     }
     setResource(0, 0, 'relic_vault');
-    setResource(-3, 0, 'ancient_tree');
-    setResource(3, -3, 'gold_mine');
-    setResource(0, 3, 'mana_crystal');
-    setResource(-5, 0, 'volcanic_forge');
-    setResource(5, -5, 'volcanic_forge');
-    setResource(0, 5, 'volcanic_forge');
+    setResource(-4, 0, 'ancient_tree');
+    setResource(4, -4, 'gold_mine');
+    setResource(0, 4, 'mana_crystal');
+    setResource(-4, 4, 'gold_mine');
+    setResource(0, -4, 'ancient_tree');
+    setResource(4, 0, 'mana_crystal');
+    setResource(-7, 0, 'volcanic_forge');
+    setResource(7, -7, 'volcanic_forge');
+    setResource(0, 7, 'volcanic_forge');
   } else if (state.stageId === 2) {
-    // Stage 2: Sky Citadel Archipelago (3 Home Islands + Golden Center + 6 Stone Bridges + Wind Boost Pads)
+    // Stage 2: Sky Citadel Archipelago (~1.5x larger: 3 Home Islands + Golden Center + 6 Stone Bridges)
     state.voidOpen = true;
     const kindMap = new Map();
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
@@ -244,12 +258,12 @@ function initGame(autoStart = false) {
       for (let r = r1; r <= r2; r++) {
         const dCenter = hexDist(q, r, 0, 0);
         const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
-        if (dCenter <= 1) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
+        if (dCenter <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
         else if (Math.min(...dSpawns) <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
       }
     }
     const boostKeys = new Set();
-    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 2, boostKeys));
+    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 3, boostKeys));
     const pairs = [[TRIANGLE_SPAWNS[0], TRIANGLE_SPAWNS[1]], [TRIANGLE_SPAWNS[1], TRIANGLE_SPAWNS[2]], [TRIANGLE_SPAWNS[2], TRIANGLE_SPAWNS[0]]];
     pairs.forEach(([a, b]) => addBridgeLine(kindMap, a, b));
 
@@ -270,11 +284,14 @@ function initGame(autoStart = false) {
       state.tileMap.set(tile.key, tile);
     }
     setResource(0, 0, 'relic_vault');
-    setResource(-3, 0, 'mana_crystal');
-    setResource(3, -3, 'gold_mine');
-    setResource(0, 3, 'ancient_tree');
+    setResource(-2, 0, 'mana_crystal');
+    setResource(2, -2, 'gold_mine');
+    setResource(0, 2, 'ancient_tree');
+    setResource(-4, 0, 'gold_mine');
+    setResource(4, -4, 'ancient_tree');
+    setResource(0, 4, 'mana_crystal');
   } else if (state.stageId === 3) {
-    // Stage 3: Volcanic Caldera Ring (Outer Basalt Ring + 3 Inner Lava Bridges + Golden Relic Core)
+    // Stage 3: Volcanic Caldera Ring (~1.5x larger: Outer Basalt Ring + 3 Inner Lava Bridges + Golden Relic Core)
     state.voidOpen = true;
     const kindMap = new Map();
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
@@ -283,15 +300,15 @@ function initGame(autoStart = false) {
       for (let r = r1; r <= r2; r++) {
         const dCenter = hexDist(q, r, 0, 0);
         const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
-        if (dCenter <= 1) {
+        if (dCenter <= 2) {
           kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
-        } else if (Math.min(...dSpawns) <= 2 || (dCenter >= 4 && dCenter <= 6)) {
+        } else if (Math.min(...dSpawns) <= 2 || (dCenter >= 5 && dCenter <= 8)) {
           kindMap.set(tileKey(q, r), { q, r, kind: 'volcanic' });
         }
       }
     }
     const boostKeys = new Set();
-    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 2, boostKeys));
+    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 3, boostKeys));
 
     for (const entry of kindMap.values()) {
       const { q, r, kind } = entry;
@@ -313,17 +330,17 @@ function initGame(autoStart = false) {
     }
     // Rich volcanic ring hotspots (120-degree symmetric)
     setResource(0, 0, 'relic_vault');
-    setResource(-5, 0, 'volcanic_forge');
-    setResource(5, -5, 'volcanic_forge');
-    setResource(0, 5, 'volcanic_forge');
-    setResource(-4, 2, 'gold_mine');
-    setResource(2, -4, 'gold_mine');
-    setResource(2, 2, 'gold_mine');
+    setResource(-7, 0, 'volcanic_forge');
+    setResource(7, -7, 'volcanic_forge');
+    setResource(0, 7, 'volcanic_forge');
+    setResource(-6, 3, 'gold_mine');
+    setResource(3, -6, 'gold_mine');
+    setResource(3, 3, 'gold_mine');
   } else {
-    // Stage 4: Twin Crystal Oasis Archipelago (3 Home Islands + 3 Lush Crystal Oases + Golden Sanctuary)
+    // Stage 4: Twin Crystal Oasis Archipelago (~1.5x larger: 3 Home Islands + 3 Lush Crystal Oases + Golden Sanctuary)
     state.voidOpen = true;
     const kindMap = new Map();
-    const oases = [{ q: -5, r: 0 }, { q: 5, r: -5 }, { q: 0, r: 5 }];
+    const oases = [{ q: -7, r: 0 }, { q: 7, r: -7 }, { q: 0, r: 7 }];
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
       const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
       const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
@@ -331,7 +348,7 @@ function initGame(autoStart = false) {
         const dCenter = hexDist(q, r, 0, 0);
         const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
         const dOases = oases.map(o => hexDist(q, r, o.q, o.r));
-        if (dCenter <= 1) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
+        if (dCenter <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
         else if (Math.min(...dOases) <= 1) kindMap.set(tileKey(q, r), { q, r, kind: 'oasis' });
         else if (Math.min(...dSpawns) <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
       }
@@ -345,7 +362,7 @@ function initGame(autoStart = false) {
     addBridgeLine(kindMap, TRIANGLE_SPAWNS[2], oases[1]);
     addBridgeLine(kindMap, TRIANGLE_SPAWNS[2], oases[2]);
     // Connect each Crystal Oasis to the Central Golden Sanctuary with a Boost Pad
-    oases.forEach(o => addBridgeLine(kindMap, { q: 0, r: 0 }, o, 2, boostKeys));
+    oases.forEach(o => addBridgeLine(kindMap, { q: 0, r: 0 }, o, 3, boostKeys));
 
     for (const entry of kindMap.values()) {
       const { q, r, kind } = entry;
@@ -367,15 +384,15 @@ function initGame(autoStart = false) {
     }
     // High-value resource oases + Golden Sanctuary center
     setResource(0, 0, 'relic_vault');
-    setResource(-5, 0, 'mana_crystal');
-    setResource(5, -5, 'mana_crystal');
-    setResource(0, 5, 'mana_crystal');
-    setResource(-4, 0, 'ancient_tree');
-    setResource(4, -4, 'ancient_tree');
-    setResource(0, 4, 'ancient_tree');
-    setResource(-5, 1, 'gold_mine');
-    setResource(4, -5, 'gold_mine');
-    setResource(1, 4, 'gold_mine');
+    setResource(-7, 0, 'mana_crystal');
+    setResource(7, -7, 'mana_crystal');
+    setResource(0, 7, 'mana_crystal');
+    setResource(-6, 0, 'ancient_tree');
+    setResource(6, -6, 'ancient_tree');
+    setResource(0, 6, 'ancient_tree');
+    setResource(-7, 1, 'gold_mine');
+    setResource(6, -7, 'gold_mine');
+    setResource(1, 6, 'gold_mine');
   }
 
   // Place 3 Main Castles + initial territory ring
@@ -411,10 +428,10 @@ function initGame(autoStart = false) {
   vBadge.classList.remove('hidden');
   vBadge.classList.add('inline-flex');
   if (state.stageId === 1) {
-    vBadge.innerHTML = '<span>✦ Void เปิดปี</span> <span id="voidTargetYear" class="text-amber-300 font-bold">100</span>';
+    vBadge.innerHTML = `<span>✦ Void เปิดปี</span> <span id="voidTargetYear" class="text-amber-300 font-bold">100</span> <span class="text-sky-200/80">• ${diff.badge}</span>`;
   } else {
     const curStage = STAGES.find(s => s.id === state.stageId);
-    vBadge.innerHTML = `<span>${curStage ? curStage.badge + ' ' + curStage.name : 'ด่านพิเศษ'}</span>`;
+    vBadge.innerHTML = `<span>${curStage ? curStage.badge + ' ' + curStage.name : 'ด่านพิเศษ'} • ${diff.badge}</span>`;
   }
   document.getElementById('pauseBtn').textContent = '⏸';
   document.getElementById('gameOverModal').classList.add('hidden');
@@ -459,10 +476,13 @@ function recalcTerritory() {
     }
   }
 
+  const diff = getCurrentDifficulty();
   state.factions.forEach((f, idx) => {
     f.tilesOwned = counts[idx];
     f.percent = totalClaimable > 0 ? Math.round((counts[idx] / totalClaimable) * 100) : 0;
-    f.income = f.alive ? (2.0 + counts[idx] * 0.16 + shrineIncomes[idx] + resourceBonus[idx]) : 0;
+    const rawIncome = 2.0 + counts[idx] * 0.16 + shrineIncomes[idx] + resourceBonus[idx];
+    const mult = idx === state.playerFaction ? 1.0 : diff.aiIncomeMult;
+    f.income = f.alive ? rawIncome * mult : 0;
   });
 }
 
@@ -686,11 +706,13 @@ function findNextStepTile(startTile, goalTile) {
 
 function spawnUnit(factionId, unitType, wx, wy, level = 1) {
   const factionUnits = state.units.filter(u => u.faction === factionId).length;
-  if (factionUnits >= 32) return;
+  if (factionUnits >= 38) return;
 
   const f = state.factions[factionId];
   const spec = UNIT_SPECS[unitType];
   const lvMult = 1 + (level - 1) * 0.32;
+  const diff = getCurrentDifficulty();
+  const unitHpMult = factionId === state.playerFaction ? 1.0 : diff.aiHpMult;
   const angle = Math.random() * Math.PI * 2;
   const jitter = 0.28;
 
@@ -701,8 +723,8 @@ function spawnUnit(factionId, unitType, wx, wy, level = 1) {
     level,
     wx: wx + Math.cos(angle) * jitter,
     wy: wy + Math.sin(angle) * jitter,
-    hp: spec.hp * lvMult,
-    maxHp: spec.hp * lvMult,
+    hp: spec.hp * lvMult * unitHpMult,
+    maxHp: spec.hp * lvMult * unitHpMult,
     dmg: spec.dmg * lvMult * f.dmgMult,
     speed: (spec.speed / 34) * f.speedMult,
     range: spec.range / 34,
@@ -744,6 +766,7 @@ function addFloatingText(wx, wy, text, color) {
 }
 
 function updateAI(dt) {
+  const diff = getCurrentDifficulty();
   let leaderId = -1, maxPct = 0;
   state.factions.forEach(f => {
     if (f.alive && f.percent > maxPct) { maxPct = f.percent; leaderId = f.id; }
@@ -753,7 +776,7 @@ function updateAI(dt) {
     if (!f.alive || f.id === state.playerFaction) continue;
     f.aiTimer -= dt;
     if (f.aiTimer > 0) continue;
-    f.aiTimer = 2.8 + Math.random() * 2.2;
+    f.aiTimer = (2.8 + Math.random() * 2.2) * diff.aiThinkMult;
 
     const ownedTiles = state.tiles.filter(t => t.owner === f.id && !t.isVoid);
     const emptyTiles = ownedTiles.filter(t => !t.tower);
@@ -768,14 +791,14 @@ function updateAI(dt) {
 
     // AI Hero management: summon, paid respawn, and upgrade (up to Lv.10)
     if (myTowers.length >= 2) {
-      if (!f.heroAlive && Math.random() < 0.45) {
+      if (!f.heroAlive && Math.random() < diff.aiHeroChance) {
         if (buyOrRespawnHero(f.id)) continue;
-      } else if (f.heroUnlocked && f.heroLevel < MAX_HERO_LEVEL && Math.random() < 0.30) {
+      } else if (f.heroUnlocked && f.heroLevel < MAX_HERO_LEVEL && Math.random() < diff.aiHeroChance * 0.7) {
         if (upgradeHero(f.id)) continue;
       }
     }
 
-    const upgradeChance = myTowers.length >= 6 ? 0.58 : 0.42;
+    const upgradeChance = myTowers.length >= 6 ? Math.min(0.8, diff.aiUpgradeChance + 0.16) : diff.aiUpgradeChance;
     if (myTowers.length >= 2 && upgradable.length > 0 && Math.random() < upgradeChance) {
       const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
       if (upgradeTower(pick, f.id)) continue;

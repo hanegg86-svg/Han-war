@@ -97,11 +97,11 @@ const ALL_FACTIONS = [
   }
 ];
 
-// 3 symmetric 120-degree triangle spawns on MAP_RADIUS=7 island
+// 3 symmetric 120-degree triangle spawns on MAP_RADIUS=9 island (~1.5x larger map)
 const TRIANGLE_SPAWNS = [
-  { q: -5, r: 5 },  // Bottom-Left (Player default comfortable view)
-  { q: 0,  r: -5 }, // Top
-  { q: 5,  r: 0 }   // Bottom-Right
+  { q: -7, r: 7 },  // Bottom-Left (Player default comfortable view)
+  { q: 0,  r: -7 }, // Top
+  { q: 7,  r: 0 }   // Bottom-Right
 ];
 
 const DEFENSE_SPECS = {
@@ -298,7 +298,7 @@ function getHeroStats(faction, level) {
   };
 }
 
-const MAP_RADIUS = 7; // 169 lush hex tiles — big pannable world!
+const MAP_RADIUS = 9; // 271 hex tiles (~1.5x larger world for longer tactical matches!)
 const VOID_OPEN_YEAR = 100;
 const WIN_PERCENT = 75;
 const MAX_TOWERS_PER_TYPE = 2;
@@ -310,6 +310,45 @@ function getMaxTowersForType(towerTypeId) {
 const BASE_HEX_SIZE = 44;
 const ISO_SCALE_Y = 0.66;
 const SPEED_STEPS = [0.5, 1, 1.5, 2];
+
+const DIFFICULTIES = [
+  {
+    id: 'easy',
+    name: 'ง่าย',
+    badge: '🌱 ง่าย',
+    desc: 'AI คิดช้าลง • พลังรบและรายได้ลดลง',
+    aiThinkMult: 1.45,
+    aiIncomeMult: 0.78,
+    aiDmgMult: 0.85,
+    aiHpMult: 0.88,
+    aiHeroChance: 0.22,
+    aiUpgradeChance: 0.28
+  },
+  {
+    id: 'normal',
+    name: 'ปกติ',
+    badge: '⚔️ ปกติ',
+    desc: 'สมดุลมาตรฐาน • ท้าทายกำลังดี',
+    aiThinkMult: 1.0,
+    aiIncomeMult: 1.0,
+    aiDmgMult: 1.0,
+    aiHpMult: 1.0,
+    aiHeroChance: 0.45,
+    aiUpgradeChance: 0.45
+  },
+  {
+    id: 'hard',
+    name: 'ยาก',
+    badge: '🔥 ยาก',
+    desc: 'AI บุกไว อัปเกรดเก่ง • พลังรบ & รายได้สูง',
+    aiThinkMult: 0.68,
+    aiIncomeMult: 1.28,
+    aiDmgMult: 1.16,
+    aiHpMult: 1.15,
+    aiHeroChance: 0.68,
+    aiUpgradeChance: 0.65
+  }
+];
 
 // =========================================================
 // 2. AUDIO ENGINE (Web Audio API — 4-Map BGM + Rich SFX)

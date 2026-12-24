@@ -494,6 +494,36 @@ function renderLobbyPickers() {
   });
 
   document.getElementById('aiCountBadge').textContent = `เลือกแล้ว ${lobby.aiMasterIds.length}/2`;
+
+  const dContainer = document.getElementById('difficultyPickerCards');
+  if (dContainer) {
+    dContainer.innerHTML = DIFFICULTIES.map(d => {
+      const active = lobby.difficultyId === d.id;
+      const activeStyle = d.id === 'hard'
+        ? 'border-rose-400 bg-rose-500/25 shadow-lg'
+        : d.id === 'easy'
+          ? 'border-emerald-400 bg-emerald-500/20 shadow-lg'
+          : 'border-amber-300 bg-amber-400/20 shadow-lg';
+      return `
+        <button data-diff="${d.id}" class="pick-diff rounded-2xl p-2 border-2 transition flex flex-col items-center text-center ${
+          active ? activeStyle : 'border-white/15 bg-slate-900/55 hover:border-white/40 opacity-75 hover:opacity-100'
+        }">
+          <span class="text-xs font-extrabold text-white leading-tight">${d.badge}</span>
+          <span class="text-[9px] text-sky-100/80 mt-0.5 leading-tight">${d.desc}</span>
+        </button>
+      `;
+    }).join('');
+
+    dContainer.querySelectorAll('.pick-diff').forEach(btn => {
+      btn.addEventListener('click', () => {
+        AudioFX.unlock();
+        AudioFX.click();
+        lobby.difficultyId = btn.dataset.diff;
+        initGame(false);
+        renderLobbyPickers();
+      });
+    });
+  }
 }
 
 function selectBuildType(id) {
