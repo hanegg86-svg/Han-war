@@ -19,13 +19,15 @@ const STAGES = [
     id: 1,
     name: 'ด่าน 1: เกาะ The Void',
     shortDesc: 'เกาะใหญ่ 169 ช่อง • Void เปิดปี 100 + แหล่งแร่รอบเกาะ',
-    badge: '🌋 เกาะวงกลม'
+    badge: '🌋 เกาะวงกลม',
+    thumbKey: 'map_stage1_thumb'
   },
   {
     id: 2,
     name: 'ด่าน 2: หมู่เกาะป้อมนภา',
     shortDesc: '3 เกาะแยก • สะพานคอขวด + แท่นลมเร่งสปีด',
-    badge: '☁️ สะพานนภา'
+    badge: '☁️ สะพานนภา',
+    thumbKey: 'map_stage2_thumb'
   },
   {
     id: 3,
@@ -532,7 +534,7 @@ function sellTower(tile, factionId) {
   tile.tower = null;
   spawnParticles(tile.wx, tile.wy, '#ffffff', 8);
   if (factionId === state.playerFaction) {
-    AudioFX.capture();
+    AudioFX.sell();
     addFloatingText(tile.wx, tile.wy - 0.3, `+${refund}🪙`, '#86efac');
   }
   state.selectedTileKey = null;
@@ -810,7 +812,7 @@ function updateSimulation(dt) {
               targetTile: null
             });
             spawnParticles(t.wx, t.wy - 0.32, spec.projColor, 3);
-            if (t.owner === state.playerFaction) AudioFX.shoot();
+            if (t.owner === state.playerFaction) AudioFX.defenseShoot(f.key);
           } else {
             t.tower.atkTimer = 0.12;
           }
@@ -943,7 +945,15 @@ function updateSimulation(dt) {
       standTile.captureAnim = 1.0;
       territoryDirty = true;
       spawnParticles(standTile.wx, standTile.wy, f.colorLight, 4);
-      if (u.faction === state.playerFaction && Math.random() < 0.35) AudioFX.capture();
+      if (u.faction === state.playerFaction) {
+        if (standTile.resourceType && RESOURCE_NODES[standTile.resourceType]) {
+          const rSpec = RESOURCE_NODES[standTile.resourceType];
+          AudioFX.resourceCapture();
+          addFloatingText(standTile.wx, standTile.wy - 0.35, `ยึด ${rSpec.name} +${rSpec.income}🪙/s`, rSpec.color);
+        } else if (Math.random() < 0.35) {
+          AudioFX.capture();
+        }
+      }
     }
   }
 
@@ -963,6 +973,10 @@ function updateSimulation(dt) {
     if (dist <= step + 0.1) {
       if (p.aoe > 0) {
         spawnParticles(p.tx, p.ty, p.color, 9);
+        if (p.faction === state.playerFaction) {
+          if (p.slowDur > 0) AudioFX.freeze();
+          else AudioFX.explosion();
+        }
         for (const other of state.units) {
           if (other.faction !== p.faction && other.hp > 0) {
             if (Math.hypot(other.wx - p.tx, other.wy - p.ty) <= p.aoe) {
@@ -975,7 +989,10 @@ function updateSimulation(dt) {
       } else if (p.targetUnit && p.targetUnit.hp > 0) {
         p.targetUnit.hp -= p.dmg;
         p.targetUnit.hitFlash = 1.0;
-        if (p.slowDur > 0) p.targetUnit.slowTimer = Math.max(p.targetUnit.slowTimer || 0, p.slowDur);
+        if (p.slowDur > 0) {
+          p.targetUnit.slowTimer = Math.max(p.targetUnit.slowTimer || 0, p.slowDur);
+          if (p.faction === state.playerFaction) AudioFX.freeze();
+        }
         spawnParticles(p.tx, p.ty, p.color, 4);
       } else if (p.targetTile && p.targetTile.tower) {
         damageTower(p.targetTile, p.dmg * p.towerMult, p.faction);
@@ -1053,6 +1070,9 @@ function damageTower(tile, dmg, attackerFactionId) {
     tile.owner = attackerFactionId;
     tile.captureAnim = 1.0;
     spawnParticles(tile.wx, tile.wy, '#ffd54f', 18);
+    if (attackerFactionId === state.playerFaction || oldOwner === state.playerFaction) {
+      AudioFX.towerDestroy();
+    }
 
     if (state.selectedTileKey === tile.key) { state.selectedTileKey = null; updateInspector(); }
 
@@ -1087,6 +1107,7 @@ function checkWinConditions() {
 
 function triggerGameOver(winnerId, reason) {
   state.gameOver = true;
+  AudioFX.stopBGM();
   const playerWon = winnerId === state.playerFaction;
   const playerF = state.factions[state.playerFaction];
   const winnerF = winnerId >= 0 ? state.factions[winnerId] : null;
@@ -1105,5 +1126,6 @@ function triggerGameOver(winnerId, reason) {
     <div class="flex justify-between"><span>ทหารที่ปล่อยลงสนาม</span><span class="font-bold">${playerF.unitsSpawned} ตัว</span></div>
   `;
   document.getElementById('gameOverModal').classList.remove('hidden');
-  AudioFX.event();
+  if (playerWon) AudioFX.victory();
+  else AudioFX.defeat();
 }

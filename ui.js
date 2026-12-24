@@ -731,9 +731,9 @@ function handleTapTile(clientX, clientY) {
 }
 
 // Camera buttons
-document.getElementById('zoomInBtn').addEventListener('click', () => { cam.zoom *= 1.18; clampCamera(); });
-document.getElementById('zoomOutBtn').addEventListener('click', () => { cam.zoom *= 0.85; clampCamera(); });
-document.getElementById('centerCamBtn').addEventListener('click', () => { centerOnPlayerCastle(false); });
+document.getElementById('zoomInBtn').addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); cam.zoom *= 1.18; clampCamera(); });
+document.getElementById('zoomOutBtn').addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); cam.zoom *= 0.85; clampCamera(); });
+document.getElementById('centerCamBtn').addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); centerOnPlayerCastle(false); });
 
 // Inspector actions
 document.getElementById('upgradeTowerBtn').addEventListener('click', () => {
@@ -748,41 +748,67 @@ document.getElementById('sellTowerBtn').addEventListener('click', () => {
   updateHUD();
 });
 document.getElementById('closeInspBtn').addEventListener('click', () => {
+  AudioFX.click();
   state.selectedTileKey = null; updateInspector();
 });
 
+function returnToMainMenu() {
+  AudioFX.unlock();
+  AudioFX.menu();
+  AudioFX.stopBGM();
+  document.getElementById('gameOverModal').classList.add('hidden');
+  document.getElementById('startModal').classList.remove('hidden');
+  initGame(false);
+  renderLobbyPickers();
+}
+
 // Top HUD buttons
+document.getElementById('menuBtn').addEventListener('click', returnToMainMenu);
+
 document.getElementById('pauseBtn').addEventListener('click', () => {
   if (!state.started || state.gameOver) return;
+  AudioFX.unlock();
+  AudioFX.click();
   state.paused = !state.paused;
   document.getElementById('pauseBtn').textContent = state.paused ? '▶' : '⏸';
+  if (state.paused) AudioFX.stopBGM();
+  else AudioFX.startBGM(state.stageId);
 });
 document.getElementById('speedBtn').addEventListener('click', () => {
+  AudioFX.unlock();
+  AudioFX.click();
   const idx = SPEED_STEPS.indexOf(state.speed);
   state.speed = SPEED_STEPS[(idx + 1) % SPEED_STEPS.length];
   document.getElementById('speedBtn').textContent = `${state.speed}x`;
 });
 document.getElementById('muteBtn').addEventListener('click', () => {
-  AudioFX.muted = !AudioFX.muted;
+  AudioFX.unlock();
+  AudioFX.setMuted(!AudioFX.muted);
   document.getElementById('muteBtn').textContent = AudioFX.muted ? '🔇' : '🔊';
+  if (!AudioFX.muted && state.started && !state.paused && !state.gameOver) {
+    AudioFX.startBGM(state.stageId);
+  }
 });
 document.getElementById('restartBtn').addEventListener('click', () => {
-  AudioFX.unlock(); initGame(true);
+  AudioFX.unlock();
+  AudioFX.startBattle();
+  initGame(true);
+  AudioFX.startBGM(state.stageId);
 });
 document.getElementById('startGameBtn').addEventListener('click', () => {
-  AudioFX.unlock(); AudioFX.event();
+  AudioFX.unlock();
+  AudioFX.startBattle();
   document.getElementById('startModal').classList.add('hidden');
   state.started = true;
+  AudioFX.startBGM(state.stageId);
 });
 document.getElementById('playAgainBtn').addEventListener('click', () => {
-  AudioFX.unlock(); initGame(true);
+  AudioFX.unlock();
+  AudioFX.startBattle();
+  initGame(true);
+  AudioFX.startBGM(state.stageId);
 });
-document.getElementById('changeFactionBtn').addEventListener('click', () => {
-  document.getElementById('gameOverModal').classList.add('hidden');
-  document.getElementById('startModal').classList.remove('hidden');
-  initGame(false);
-  renderLobbyPickers();
-});
+document.getElementById('changeFactionBtn').addEventListener('click', returnToMainMenu);
 
 window.addEventListener('keydown', (e) => {
   if (e.key >= '1' && e.key <= '6') {
@@ -795,15 +821,20 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'Space') {
     e.preventDefault();
     if (state.started && !state.gameOver) {
+      AudioFX.click();
       state.paused = !state.paused;
       document.getElementById('pauseBtn').textContent = state.paused ? '▶' : '⏸';
+      if (state.paused) AudioFX.stopBGM();
+      else AudioFX.startBGM(state.stageId);
     }
   } else if (e.key.toLowerCase() === 'f') {
+    AudioFX.click();
     const idx = SPEED_STEPS.indexOf(state.speed);
     state.speed = SPEED_STEPS[(idx + 1) % SPEED_STEPS.length];
     document.getElementById('speedBtn').textContent = `${state.speed}x`;
   } else if (e.key.toLowerCase() === 'm') {
-    AudioFX.muted = !AudioFX.muted;
+    AudioFX.unlock();
+    AudioFX.setMuted(!AudioFX.muted);
     document.getElementById('muteBtn').textContent = AudioFX.muted ? '🔇' : '🔊';
   } else if (e.key.toLowerCase() === 'c') {
     centerOnPlayerCastle(false);
