@@ -172,7 +172,7 @@ function updateAI(dt) {
     if (emptyTiles.length > 0) {
       const defSpec = getTowerSpecForFaction('defense', f.key);
       const roll = Math.random();
-      if (canBuildType('shrine') && (typeCounts.shrine || 0) < 2 && f.gold >= 70 && roll < 0.26) chosenId = 'shrine';
+      if (canBuildType('shrine') && (typeCounts.shrine || 0) < 3 && f.gold >= 70 && roll < 0.26) chosenId = 'shrine';
       else if (canBuildType('defense') && myTowers.length >= 2 && f.gold >= defSpec.cost && roll < 0.44) chosenId = 'defense';
       else if (canBuildType('siege') && f.gold >= 100 && roll < 0.56) chosenId = 'siege';
       else if (canBuildType('archer') && f.gold >= 60 && roll < 0.72) chosenId = 'archer';

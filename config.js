@@ -171,7 +171,7 @@ const UNIT_SPECS = {
   siege:   { hp: 135, dmg: 20, speed: 20, range: 25, atkCd: 1.75, radius: 10,  aoe: 38, towerMult: 2.0 }
 };
 
-const MAX_HERO_LEVEL = 7;
+const MAX_HERO_LEVEL = 10;
 
 const HERO_SPECS = {
   earth: [
@@ -554,8 +554,8 @@ function getBossSprite() {
 const MAP_RADIUS = 12; // 469 hex tiles (~1.5x+ larger world for epic long tactical matches!)
 const VOID_OPEN_YEAR = 100;
 const WIN_PERCENT = 75;
-const MAX_TOWERS_PER_TYPE = 2;
-const MAX_DEFENSE_TOWERS = 5;
+const MAX_TOWERS_PER_TYPE = 4;
+const MAX_DEFENSE_TOWERS = 10;
 const MAX_TOWER_LEVEL = 3;
 function getMaxTowersForType(towerTypeId) {
   return towerTypeId === 'defense' ? MAX_DEFENSE_TOWERS : MAX_TOWERS_PER_TYPE;
