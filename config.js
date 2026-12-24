@@ -218,7 +218,7 @@ function getUnitSpecForFaction(unitType, factionKey) {
   };
 }
 
-const MAX_HERO_LEVEL = 10;
+const MAX_HERO_LEVEL = 7;
 
 const HERO_SPECS = {
   earth: [
@@ -396,7 +396,7 @@ function getHeroRespawnCost(factionKey, level, heroIdx = 0) {
   return Math.round(spec.respawnBaseCost + (level - 1) * 18);
 }
 function getHeroUpgradeCost(level) {
-  return Math.round(80 + level * 35 + Math.pow(level, 1.65) * 9);
+  return Math.round(120 + level * 55 + Math.pow(level, 1.7) * 14);
 }
 function getTowerBuildTime(spec) {
   return Math.max(2.8, Math.round(((spec ? spec.cost : 50) / 18) * 10) / 10);
