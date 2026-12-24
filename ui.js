@@ -55,6 +55,10 @@ function drawHexTile(t) {
     topColor = f.color; sideColor = f.colorSide; strokeColor = 'rgba(255,255,255,0.28)';
   } else if (t.isCitadel) {
     topColor = '#f4c762'; sideColor = '#a6721e'; strokeColor = 'rgba(255, 248, 200, 0.65)';
+  } else if (t.isOasis) {
+    topColor = '#2dd4bf'; sideColor = '#0f766e'; strokeColor = 'rgba(167, 243, 208, 0.55)';
+  } else if (t.isVolcanic) {
+    topColor = '#6b4c47'; sideColor = '#3b2421'; strokeColor = 'rgba(251, 146, 60, 0.48)';
   } else if (t.isBridge) {
     topColor = '#b8b2a6'; sideColor = '#6b655c'; strokeColor = 'rgba(255, 255, 255, 0.42)';
   }
@@ -80,7 +84,32 @@ function drawHexTile(t) {
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  if (t.isGoldNode && !t.isVoid) {
+  if (t.resourceType && !t.isVoid) {
+    const rSpec = RESOURCE_NODES[t.resourceType];
+    if (rSpec) {
+      if (!t.tower) {
+        const resSp = getMapSprite(rSpec.spriteKey);
+        if (resSp) {
+          const dw = hs * 1.48;
+          const dh = dw * (resSp.naturalHeight / resSp.naturalWidth);
+          ctx.drawImage(resSp, sc.x - dw / 2, cy - dh * 0.72, dw, dh);
+        }
+      }
+      if (cam.zoom >= 0.62) {
+        ctx.save();
+        ctx.font = `800 ${Math.max(9, Math.round(10 * cam.zoom))}px "Noto Sans Thai", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+        ctx.lineWidth = 2.6;
+        const badgeText = `+${rSpec.income}🪙`;
+        const by = cy + hs * 0.24;
+        ctx.strokeText(badgeText, sc.x, by);
+        ctx.fillStyle = rSpec.color || '#ffd54f';
+        ctx.fillText(badgeText, sc.x, by);
+        ctx.restore();
+      }
+    }
+  } else if (t.isGoldNode && !t.isVoid) {
     const altarSp = getMapSprite('map_altar');
     if (altarSp && !t.tower) {
       const dw = hs * 1.55;
@@ -336,15 +365,17 @@ function renderLobbyPickers() {
   const sContainer = document.getElementById('stagePickerCards');
   sContainer.innerHTML = STAGES.map(st => {
     const active = lobby.stageId === st.id;
+    const thumbUrl = st.thumbKey && SPRITE_DATA[st.thumbKey] ? SPRITE_DATA[st.thumbKey] : '';
     return `
-      <button data-sid="${st.id}" class="pick-stage text-left rounded-2xl p-2.5 border-2 transition ${
+      <button data-sid="${st.id}" class="pick-stage text-left rounded-2xl p-2 border-2 transition overflow-hidden flex flex-col gap-1 ${
         active ? 'border-purple-400 bg-purple-500/25 shadow-lg' : 'border-white/15 bg-slate-900/60 hover:border-white/40'
       }">
+        ${thumbUrl ? `<img src="${thumbUrl}" alt="${st.name}" class="w-full h-14 sm:h-16 object-cover rounded-xl border border-white/15" />` : ''}
         <div class="flex items-center justify-between gap-1">
-          <span class="text-xs font-extrabold text-white leading-tight">${st.name}</span>
-          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-slate-950/60 text-sky-200 shrink-0">${st.badge}</span>
+          <span class="text-[11px] sm:text-xs font-extrabold text-white leading-tight truncate">${st.name}</span>
+          <span class="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-slate-950/60 text-sky-200 shrink-0">${st.badge}</span>
         </div>
-        <div class="text-[10px] text-sky-100/80 mt-1 leading-tight">${st.shortDesc}</div>
+        <div class="text-[9px] sm:text-[10px] text-sky-100/80 leading-tight">${st.shortDesc}</div>
       </button>
     `;
   }).join('');

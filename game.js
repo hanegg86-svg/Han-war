@@ -18,7 +18,7 @@ const STAGES = [
   {
     id: 1,
     name: 'ด่าน 1: เกาะ The Void',
-    shortDesc: 'เกาะใหญ่ 169 ช่อง • The Void เปิด Year 100',
+    shortDesc: 'เกาะใหญ่ 169 ช่อง • Void เปิดปี 100 + แหล่งแร่รอบเกาะ',
     badge: '🌋 เกาะวงกลม'
   },
   {
@@ -26,6 +26,20 @@ const STAGES = [
     name: 'ด่าน 2: หมู่เกาะป้อมนภา',
     shortDesc: '3 เกาะแยก • สะพานคอขวด + แท่นลมเร่งสปีด',
     badge: '☁️ สะพานนภา'
+  },
+  {
+    id: 3,
+    name: 'ด่าน 3: วงแหวนภูเขาไฟ',
+    shortDesc: 'วงแหวนบะซอลต์รอบบ่อลาวา • ชิงบ่อหลอมและวิหารกลาง',
+    badge: '🔥 วงแหวนลาวา',
+    thumbKey: 'map_stage3_thumb'
+  },
+  {
+    id: 4,
+    name: 'ด่าน 4: โอเอซิสคริสตัล',
+    shortDesc: '3 เกาะโอเอซิสอุดมทรัพยากร • เชื่อมสู่วิหารทองกลางเกาะ',
+    badge: '💎 โอเอซิส',
+    thumbKey: 'map_stage4_thumb'
   }
 ];
 
@@ -152,8 +166,8 @@ function initGame(autoStart = false) {
       ...base,
       id: idx,
       startAxial: TRIANGLE_SPAWNS[idx],
-      gold: 120,
-      income: 8,
+      gold: 95,
+      income: 3.1,
       alive: true,
       tilesOwned: 0,
       percent: 0,
@@ -165,8 +179,32 @@ function initGame(autoStart = false) {
 
   state.stageId = lobby.stageId;
 
+  const setResource = (q, r, typeId) => {
+    const t = state.tileMap.get(tileKey(q, r));
+    if (t) t.resourceType = typeId;
+  };
+
+  const addBridgeLine = (kindMap, a, b, boostStep = -1, boostKeys = null) => {
+    const dist = hexDist(a.q, a.r, b.q, b.r);
+    for (let step = 1; step < dist; step++) {
+      const frac = step / dist;
+      const qf = a.q + (b.q - a.q) * frac;
+      const rf = a.r + (b.r - a.r) * frac;
+      const sf = -qf - rf;
+      let rq = Math.round(qf), rr = Math.round(rf), rs = Math.round(sf);
+      const dq = Math.abs(rq - qf), dr = Math.abs(rr - rf), ds = Math.abs(rs - sf);
+      if (dq > dr && dq > ds) rq = -rr - rs;
+      else if (dr > ds) rr = -rq - rs;
+      const k = tileKey(rq, rr);
+      if (!kindMap.has(k)) {
+        kindMap.set(k, { q: rq, r: rr, kind: 'bridge' });
+        if (boostKeys && step === boostStep) boostKeys.add(k);
+      }
+    }
+  };
+
   if (state.stageId === 1) {
-    // Stage 1: Circular Floating Island (169 tiles) with Center Void
+    // Stage 1: Circular Floating Island (169 tiles) with Center Void + 6 Resource Hotspots
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
       const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
       const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
@@ -177,15 +215,23 @@ function initGame(autoStart = false) {
           q, r, key: tileKey(q, r), wx: pos.x, wy: pos.y,
           owner: -1, isVoid: distCenter <= 1, isGoldNode: distCenter === 0,
           isBridge: false, isCitadel: false, isBoostPad: false,
+          isVolcanic: false, isOasis: false, resourceType: null,
           tower: null, decoSeed: Math.abs((q * 73 + r * 31) % 100) / 100, captureAnim: 0
         };
         state.tiles.push(tile);
         state.tileMap.set(tile.key, tile);
       }
     }
-  } else {
+    setResource(0, 0, 'relic_vault');
+    setResource(-3, 0, 'ancient_tree');
+    setResource(3, -3, 'gold_mine');
+    setResource(0, 3, 'mana_crystal');
+    setResource(-5, 0, 'volcanic_forge');
+    setResource(5, -5, 'volcanic_forge');
+    setResource(0, 5, 'volcanic_forge');
+  } else if (state.stageId === 2) {
     // Stage 2: Sky Citadel Archipelago (3 Home Islands + Golden Center + 6 Stone Bridges + Wind Boost Pads)
-    state.voidOpen = true; // Center Sky Citadel is open immediately!
+    state.voidOpen = true;
     const kindMap = new Map();
     for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
       const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
@@ -197,36 +243,10 @@ function initGame(autoStart = false) {
         else if (Math.min(...dSpawns) <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
       }
     }
-    // 3 Inner Bridges (each spawn -> center) + Wind Boost Pad at bridge entry
     const boostKeys = new Set();
-    TRIANGLE_SPAWNS.forEach(sp => {
-      for (let step = 1; step < 5; step++) {
-        const bq = Math.round(sp.q * step / 5);
-        const br = Math.round(sp.r * step / 5);
-        const k = tileKey(bq, br);
-        if (!kindMap.has(k)) {
-          kindMap.set(k, { q: bq, r: br, kind: 'bridge' });
-          if (step === 2) boostKeys.add(k);
-        }
-      }
-    });
-    // 3 Outer Bridges connecting pairs of home islands
+    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 2, boostKeys));
     const pairs = [[TRIANGLE_SPAWNS[0], TRIANGLE_SPAWNS[1]], [TRIANGLE_SPAWNS[1], TRIANGLE_SPAWNS[2]], [TRIANGLE_SPAWNS[2], TRIANGLE_SPAWNS[0]]];
-    pairs.forEach(([a, b]) => {
-      const dist = hexDist(a.q, a.r, b.q, b.r);
-      for (let step = 1; step < dist; step++) {
-        const t = step / dist;
-        const qf = a.q + (b.q - a.q) * t;
-        const rf = a.r + (b.r - a.r) * t;
-        const sf = -qf - rf;
-        let rq = Math.round(qf), rr = Math.round(rf), rs = Math.round(sf);
-        const dq = Math.abs(rq - qf), dr = Math.abs(rr - rf), ds = Math.abs(rs - sf);
-        if (dq > dr && dq > ds) rq = -rr - rs;
-        else if (dr > ds) rr = -rq - rs;
-        const k = tileKey(rq, rr);
-        if (!kindMap.has(k)) kindMap.set(k, { q: rq, r: rr, kind: 'bridge' });
-      }
-    });
+    pairs.forEach(([a, b]) => addBridgeLine(kindMap, a, b));
 
     for (const entry of kindMap.values()) {
       const { q, r, kind } = entry;
@@ -238,11 +258,119 @@ function initGame(autoStart = false) {
         isBridge: kind === 'bridge',
         isCitadel: kind === 'citadel',
         isBoostPad: boostKeys.has(tileKey(q, r)),
+        isVolcanic: false, isOasis: false, resourceType: null,
         tower: null, decoSeed: Math.abs((q * 73 + r * 31) % 100) / 100, captureAnim: 0
       };
       state.tiles.push(tile);
       state.tileMap.set(tile.key, tile);
     }
+    setResource(0, 0, 'relic_vault');
+    setResource(-3, 0, 'mana_crystal');
+    setResource(3, -3, 'gold_mine');
+    setResource(0, 3, 'ancient_tree');
+  } else if (state.stageId === 3) {
+    // Stage 3: Volcanic Caldera Ring (Outer Basalt Ring + 3 Inner Lava Bridges + Golden Relic Core)
+    state.voidOpen = true;
+    const kindMap = new Map();
+    for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
+      const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
+      const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
+      for (let r = r1; r <= r2; r++) {
+        const dCenter = hexDist(q, r, 0, 0);
+        const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
+        if (dCenter <= 1) {
+          kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
+        } else if (Math.min(...dSpawns) <= 2 || (dCenter >= 4 && dCenter <= 6)) {
+          kindMap.set(tileKey(q, r), { q, r, kind: 'volcanic' });
+        }
+      }
+    }
+    const boostKeys = new Set();
+    TRIANGLE_SPAWNS.forEach(sp => addBridgeLine(kindMap, { q: 0, r: 0 }, sp, 2, boostKeys));
+
+    for (const entry of kindMap.values()) {
+      const { q, r, kind } = entry;
+      const pos = axialToWorld(q, r);
+      const tile = {
+        q, r, key: tileKey(q, r), wx: pos.x, wy: pos.y,
+        owner: -1, isVoid: false,
+        isGoldNode: q === 0 && r === 0,
+        isBridge: kind === 'bridge',
+        isCitadel: kind === 'citadel',
+        isBoostPad: boostKeys.has(tileKey(q, r)),
+        isVolcanic: kind === 'volcanic',
+        isOasis: false,
+        resourceType: null,
+        tower: null, decoSeed: Math.abs((q * 73 + r * 31) % 100) / 100, captureAnim: 0
+      };
+      state.tiles.push(tile);
+      state.tileMap.set(tile.key, tile);
+    }
+    // Rich volcanic ring hotspots (120-degree symmetric)
+    setResource(0, 0, 'relic_vault');
+    setResource(-5, 0, 'volcanic_forge');
+    setResource(5, -5, 'volcanic_forge');
+    setResource(0, 5, 'volcanic_forge');
+    setResource(-4, 2, 'gold_mine');
+    setResource(2, -4, 'gold_mine');
+    setResource(2, 2, 'gold_mine');
+  } else {
+    // Stage 4: Twin Crystal Oasis Archipelago (3 Home Islands + 3 Lush Crystal Oases + Golden Sanctuary)
+    state.voidOpen = true;
+    const kindMap = new Map();
+    const oases = [{ q: -5, r: 0 }, { q: 5, r: -5 }, { q: 0, r: 5 }];
+    for (let q = -MAP_RADIUS; q <= MAP_RADIUS; q++) {
+      const r1 = Math.max(-MAP_RADIUS, -q - MAP_RADIUS);
+      const r2 = Math.min(MAP_RADIUS, -q + MAP_RADIUS);
+      for (let r = r1; r <= r2; r++) {
+        const dCenter = hexDist(q, r, 0, 0);
+        const dSpawns = TRIANGLE_SPAWNS.map(sp => hexDist(q, r, sp.q, sp.r));
+        const dOases = oases.map(o => hexDist(q, r, o.q, o.r));
+        if (dCenter <= 1) kindMap.set(tileKey(q, r), { q, r, kind: 'citadel' });
+        else if (Math.min(...dOases) <= 1) kindMap.set(tileKey(q, r), { q, r, kind: 'oasis' });
+        else if (Math.min(...dSpawns) <= 2) kindMap.set(tileKey(q, r), { q, r, kind: 'island' });
+      }
+    }
+    const boostKeys = new Set();
+    // Connect each home island to its 2 adjacent Crystal Oases
+    addBridgeLine(kindMap, TRIANGLE_SPAWNS[0], oases[0]);
+    addBridgeLine(kindMap, TRIANGLE_SPAWNS[0], oases[2]);
+    addBridgeLine(kindMap, TRIANGLE_SPAWNS[1], oases[0]);
+    addBridgeLine(kindMap, TRIANGLE_SPAWNS[1], oases[1]);
+    addBridgeLine(kindMap, TRIANGLE_SPAWNS[2], oases[1]);
+    addBridgeLine(kindMap, TRIANGLE_SPAWNS[2], oases[2]);
+    // Connect each Crystal Oasis to the Central Golden Sanctuary with a Boost Pad
+    oases.forEach(o => addBridgeLine(kindMap, { q: 0, r: 0 }, o, 2, boostKeys));
+
+    for (const entry of kindMap.values()) {
+      const { q, r, kind } = entry;
+      const pos = axialToWorld(q, r);
+      const tile = {
+        q, r, key: tileKey(q, r), wx: pos.x, wy: pos.y,
+        owner: -1, isVoid: false,
+        isGoldNode: q === 0 && r === 0,
+        isBridge: kind === 'bridge',
+        isCitadel: kind === 'citadel',
+        isBoostPad: boostKeys.has(tileKey(q, r)),
+        isVolcanic: false,
+        isOasis: kind === 'oasis',
+        resourceType: null,
+        tower: null, decoSeed: Math.abs((q * 73 + r * 31) % 100) / 100, captureAnim: 0
+      };
+      state.tiles.push(tile);
+      state.tileMap.set(tile.key, tile);
+    }
+    // High-value resource oases + Golden Sanctuary center
+    setResource(0, 0, 'relic_vault');
+    setResource(-5, 0, 'mana_crystal');
+    setResource(5, -5, 'mana_crystal');
+    setResource(0, 5, 'mana_crystal');
+    setResource(-4, 0, 'ancient_tree');
+    setResource(4, -4, 'ancient_tree');
+    setResource(0, 4, 'ancient_tree');
+    setResource(-5, 1, 'gold_mine');
+    setResource(4, -5, 'gold_mine');
+    setResource(1, 4, 'gold_mine');
   }
 
   // Place 3 Main Castles + initial territory ring
@@ -280,7 +408,8 @@ function initGame(autoStart = false) {
   if (state.stageId === 1) {
     vBadge.innerHTML = '<span>✦ Void เปิดปี</span> <span id="voidTargetYear" class="text-amber-300 font-bold">100</span>';
   } else {
-    vBadge.innerHTML = '<span>☁️ ด่าน 2: ป้อมนภา</span>';
+    const curStage = STAGES.find(s => s.id === state.stageId);
+    vBadge.innerHTML = `<span>${curStage ? curStage.badge + ' ' + curStage.name : 'ด่านพิเศษ'}</span>`;
   }
   document.getElementById('pauseBtn').textContent = '⏸';
   document.getElementById('gameOverModal').classList.add('hidden');
@@ -303,7 +432,7 @@ function recalcTerritory() {
   const n = state.factions.length;
   const counts = new Array(n).fill(0);
   const shrineIncomes = new Array(n).fill(0);
-  const voidBonus = new Array(n).fill(0);
+  const resourceBonus = new Array(n).fill(0);
   let totalClaimable = 0;
 
   for (const t of state.tiles) {
@@ -311,19 +440,24 @@ function recalcTerritory() {
       totalClaimable++;
       if (t.owner >= 0 && t.owner < n) {
         counts[t.owner]++;
-        if (t.isGoldNode) voidBonus[t.owner] += 20;
-        else if (hexDist(t.q, t.r, 0, 0) === 1 && state.voidOpen) voidBonus[t.owner] += 3;
+        if (t.resourceType && RESOURCE_NODES[t.resourceType]) {
+          resourceBonus[t.owner] += RESOURCE_NODES[t.resourceType].income;
+        } else if (t.isGoldNode) {
+          resourceBonus[t.owner] += 9;
+        } else if (hexDist(t.q, t.r, 0, 0) === 1 && state.voidOpen) {
+          resourceBonus[t.owner] += 1.2;
+        }
       }
     }
     if (t.tower && t.owner >= 0 && t.owner < n && t.tower.typeId === 'shrine') {
-      shrineIncomes[t.owner] += 6 * t.tower.level;
+      shrineIncomes[t.owner] += 3 * t.tower.level;
     }
   }
 
   state.factions.forEach((f, idx) => {
     f.tilesOwned = counts[idx];
     f.percent = totalClaimable > 0 ? Math.round((counts[idx] / totalClaimable) * 100) : 0;
-    f.income = f.alive ? (4 + counts[idx] * 0.45 + shrineIncomes[idx] + voidBonus[idx]) : 0;
+    f.income = f.alive ? (2.0 + counts[idx] * 0.16 + shrineIncomes[idx] + resourceBonus[idx]) : 0;
   });
 }
 
@@ -729,6 +863,7 @@ function updateSimulation(dt) {
         const d = Math.hypot(t.wx - u.wx, t.wy - u.wy);
         let weight = d;
         if (t.isGoldNode && state.voidOpen) weight *= 0.52;
+        else if (t.resourceType && !t.isVoid) weight *= 0.62;
         else if (t.tower && t.tower.isCastle) weight *= 0.85;
         else if (t.tower) weight *= 0.82;
         else if (u.type === 'scout' && !t.tower) weight *= 0.70;
@@ -754,14 +889,14 @@ function updateSimulation(dt) {
       if (targetUnit && (!targetTile || bestUnitDist < 2.0)) {
         const tAx = worldToAxial(targetUnit.wx, targetUnit.wy);
         const tTile = state.tileMap.get(tileKey(tAx.q, tAx.r));
-        if (state.stageId === 2 && curTile && tTile && hexDist(curTile.q, curTile.r, tTile.q, tTile.r) > 1) {
+        if (state.stageId >= 2 && curTile && tTile && hexDist(curTile.q, curTile.r, tTile.q, tTile.r) > 1) {
           const wp = findNextStepTile(curTile, tTile);
           destX = wp.wx; destY = wp.wy;
         } else {
           destX = targetUnit.wx; destY = targetUnit.wy;
         }
       } else if (targetTile) {
-        if (curTile && (state.stageId === 2 || !state.voidOpen) && hexDist(curTile.q, curTile.r, targetTile.q, targetTile.r) > 1) {
+        if (curTile && (state.stageId >= 2 || !state.voidOpen) && hexDist(curTile.q, curTile.r, targetTile.q, targetTile.r) > 1) {
           const wp = findNextStepTile(curTile, targetTile);
           destX = wp.wx; destY = wp.wy;
         } else {
