@@ -175,6 +175,9 @@ function initGame(autoStart = false) {
       percent: 0,
       unitsSpawned: 0,
       towersBuilt: 0,
+      heroUnlocked: false,
+      heroLevel: 1,
+      heroAlive: false,
       aiTimer: 2.2 + Math.random() * 1.8
     };
   });
@@ -543,6 +546,112 @@ function sellTower(tile, factionId) {
   return true;
 }
 
+function getFactionCastleTile(factionId) {
+  return state.tiles.find(t => t.owner === factionId && t.tower && t.tower.isCastle) || null;
+}
+
+function getFactionHeroUnit(factionId) {
+  return state.units.find(u => u.faction === factionId && u.isHero && u.hp > 0) || null;
+}
+
+function buyOrRespawnHero(factionId) {
+  const f = state.factions[factionId];
+  if (!f || !f.alive) return false;
+  if (f.heroAlive || getFactionHeroUnit(factionId)) return false;
+  const castleTile = getFactionCastleTile(factionId);
+  if (!castleTile) return false;
+
+  const isRespawn = f.heroUnlocked;
+  const stats = getHeroStats(f, f.heroLevel);
+  const cost = isRespawn ? getHeroRespawnCost(f.key, f.heroLevel) : stats.spec.summonCost;
+  if (f.gold < cost) return false;
+
+  f.gold -= cost;
+  f.heroUnlocked = true;
+  f.heroAlive = true;
+  castleTile.tower.bounce = 1.0;
+
+  const angle = Math.random() * Math.PI * 2;
+  const jitter = 0.25;
+  state.units.push({
+    id: state.nextUnitId++,
+    faction: factionId,
+    type: 'hero',
+    isHero: true,
+    level: f.heroLevel,
+    wx: castleTile.wx + Math.cos(angle) * jitter,
+    wy: castleTile.wy + Math.sin(angle) * jitter,
+    hp: stats.maxHp,
+    maxHp: stats.maxHp,
+    dmg: stats.dmg,
+    speed: (stats.spec.speed / 34) * f.speedMult,
+    range: stats.spec.range / 34,
+    atkCd: stats.spec.atkCd,
+    atkTimer: 0.15,
+    radius: 10.5,
+    aoe: stats.spec.aoe / 34,
+    towerMult: stats.spec.towerMult,
+    ranged: !!stats.spec.ranged,
+    slowDur: stats.spec.slowDur || 0,
+    selfRegen: stats.selfRegen,
+    auraColor: stats.spec.auraColor,
+    hitFlash: 0,
+    boostTimer: 0,
+    slowTimer: 0,
+    bobPhase: Math.random() * Math.PI * 2
+  });
+  f.unitsSpawned++;
+
+  spawnParticles(castleTile.wx, castleTile.wy, stats.spec.auraColor, 18);
+  if (factionId === state.playerFaction) {
+    AudioFX.startBattle();
+    addFloatingText(castleTile.wx, castleTile.wy - 0.45, isRespawn ? `👑 ${stats.spec.shortName} เกิดใหม่! -${cost}🪙` : `👑 อัญเชิญ ${stats.spec.shortName}! -${cost}🪙`, '#ffd54f');
+    updateHeroPanel();
+    updateHUD();
+  }
+  return true;
+}
+
+function upgradeHero(factionId) {
+  const f = state.factions[factionId];
+  if (!f || !f.alive || !f.heroUnlocked) return false;
+  if (f.heroLevel >= MAX_HERO_LEVEL) return false;
+  const cost = getHeroUpgradeCost(f.heroLevel);
+  if (f.gold < cost) return false;
+
+  f.gold -= cost;
+  f.heroLevel++;
+  const stats = getHeroStats(f, f.heroLevel);
+  const heroUnit = getFactionHeroUnit(factionId);
+  if (heroUnit) {
+    const gainedHp = Math.max(0, stats.maxHp - heroUnit.maxHp);
+    heroUnit.level = f.heroLevel;
+    heroUnit.maxHp = stats.maxHp;
+    heroUnit.hp = Math.min(stats.maxHp, heroUnit.hp + gainedHp + Math.round(stats.maxHp * 0.2));
+    heroUnit.dmg = stats.dmg;
+    heroUnit.selfRegen = stats.selfRegen;
+    spawnParticles(heroUnit.wx, heroUnit.wy, '#ffd54f', 18);
+    if (factionId === state.playerFaction) {
+      addFloatingText(heroUnit.wx, heroUnit.wy - 0.45, `👑 HERO LV.${f.heroLevel}!`, '#ffd54f');
+    }
+  } else {
+    const castleTile = getFactionCastleTile(factionId);
+    if (castleTile) {
+      spawnParticles(castleTile.wx, castleTile.wy, '#ffd54f', 14);
+      if (factionId === state.playerFaction) {
+        addFloatingText(castleTile.wx, castleTile.wy - 0.45, `👑 HERO LV.${f.heroLevel}!`, '#ffd54f');
+      }
+    }
+  }
+
+  if (factionId === state.playerFaction) {
+    AudioFX.upgrade();
+    updateHeroPanel();
+    updateHUD();
+  }
+  return true;
+}
+
 // =========================================================
 // 7. UNIT SPAWNING, AI & COMBAT
 // =========================================================
@@ -656,6 +765,15 @@ function updateAI(dt) {
       typeCounts[t.tower.typeId] = (typeCounts[t.tower.typeId] || 0) + 1;
     }
     const canBuildType = (id) => (typeCounts[id] || 0) < getMaxTowersForType(id);
+
+    // AI Hero management: summon, paid respawn, and upgrade (up to Lv.10)
+    if (myTowers.length >= 2) {
+      if (!f.heroAlive && Math.random() < 0.45) {
+        if (buyOrRespawnHero(f.id)) continue;
+      } else if (f.heroUnlocked && f.heroLevel < MAX_HERO_LEVEL && Math.random() < 0.30) {
+        if (upgradeHero(f.id)) continue;
+      }
+    }
 
     const upgradeChance = myTowers.length >= 6 ? 0.58 : 0.42;
     if (myTowers.length >= 2 && upgradable.length > 0 && Math.random() < upgradeChance) {
@@ -849,6 +967,9 @@ function updateSimulation(dt) {
     if (f.regenOnOwn > 0 && curTile && curTile.owner === u.faction && u.hp < u.maxHp) {
       u.hp = Math.min(u.maxHp, u.hp + f.regenOnOwn * simDt);
     }
+    if (u.isHero && u.selfRegen > 0 && u.hp < u.maxHp) {
+      u.hp = Math.min(u.maxHp, u.hp + u.selfRegen * simDt);
+    }
 
     let targetUnit = null, bestUnitDist = 3.4;
     for (let j = 0; j < state.units.length; j++) {
@@ -958,7 +1079,21 @@ function updateSimulation(dt) {
   }
 
   if (deadUnits.size > 0) {
-    state.units = state.units.filter(u => !deadUnits.has(u.id) && u.hp > 0);
+    state.units = state.units.filter(u => {
+      if (deadUnits.has(u.id) || u.hp <= 0) {
+        if (u.isHero && state.factions[u.faction]) {
+          state.factions[u.faction].heroAlive = false;
+          spawnParticles(u.wx, u.wy, '#fb7185', 18);
+          if (u.faction === state.playerFaction) {
+            AudioFX.towerDestroy();
+            addFloatingText(u.wx, u.wy - 0.4, '💀 ฮีโร่ล้มแล้ว! กดซื้อเกิดใหม่ที่ฐาน', '#fb7185');
+            updateHeroPanel();
+          }
+        }
+        return false;
+      }
+      return true;
+    });
   }
 
   for (let i = state.projectiles.length - 1; i >= 0; i--) {
@@ -1030,10 +1165,19 @@ function performUnitAttack(attacker, targetUnit, targetTile) {
     const ty = targetUnit ? targetUnit.wy : targetTile.wy;
     state.projectiles.push({
       faction: attacker.faction, wx: attacker.wx, wy: attacker.wy, tx, ty,
-      speed: 5.5, dmg: attacker.dmg, towerMult: attacker.towerMult,
-      color: f.colorLight, targetUnit, targetTile
+      speed: attacker.isHero ? 6.8 : 5.5,
+      dmg: attacker.dmg,
+      towerMult: attacker.towerMult,
+      color: attacker.isHero ? (attacker.auraColor || f.colorLight) : f.colorLight,
+      radius: attacker.isHero ? 5.6 : 3.8,
+      aoe: attacker.isHero ? (attacker.aoe || 0) : 0,
+      slowDur: attacker.isHero ? (attacker.slowDur || 0) : 0,
+      targetUnit, targetTile
     });
-    if (attacker.faction === state.playerFaction) AudioFX.shoot();
+    if (attacker.faction === state.playerFaction) {
+      if (attacker.isHero) AudioFX.defenseShoot(f.key);
+      else AudioFX.shoot();
+    }
     return;
   }
   if (targetUnit) {

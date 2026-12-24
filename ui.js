@@ -271,20 +271,34 @@ function drawTower(t) {
 function drawUnit(u) {
   const sc = worldToScreen(u.wx, u.wy);
   const hs = currentHexSize();
-  if (sc.x < -hs * 2 || sc.x > width + hs * 2 || sc.y < -hs * 2 || sc.y > height + hs * 2) return;
+  if (sc.x < -hs * 2.4 || sc.x > width + hs * 2.4 || sc.y < -hs * 2.4 || sc.y > height + hs * 2.4) return;
 
   const f = state.factions[u.faction];
   if (!f) return;
-  const bob = Math.abs(Math.sin(u.bobPhase)) * 4 * cam.zoom;
+  const bob = Math.abs(Math.sin(u.bobPhase)) * (u.isHero ? 5 : 4) * cam.zoom;
   const sprite = getUnitSprite(f.key, u.type);
-  const sizeBase = hs * (u.type === 'siege' ? 1.24 : 0.92) * (1 + (u.level - 1) * 0.08);
+  const sizeBase = u.isHero
+    ? hs * 1.42 * (1 + (u.level - 1) * 0.035)
+    : hs * (u.type === 'siege' ? 1.24 : 0.92) * (1 + (u.level - 1) * 0.08);
 
   ctx.save();
   ctx.translate(sc.x, sc.y);
 
+  if (u.isHero) {
+    const pulse = 0.55 + 0.35 * Math.sin(state.ringPhase * 4);
+    ctx.save();
+    ctx.strokeStyle = u.auraColor || '#ffd54f';
+    ctx.fillStyle = `rgba(255, 213, 79, ${0.14 * pulse})`;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 3, sizeBase * 0.52, sizeBase * 0.24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
   if (u.boostTimer > 0) { ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 2, sizeBase * 0.48, sizeBase * 0.22, 0, 0, Math.PI * 2); ctx.stroke(); }
   if (u.slowTimer > 0) { ctx.strokeStyle = '#7dd3fc'; ctx.fillStyle = 'rgba(125, 211, 252, 0.22)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 2, sizeBase * 0.45, sizeBase * 0.20, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
   ctx.beginPath();
   ctx.ellipse(0, 2, sizeBase * 0.36, sizeBase * 0.15, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -301,7 +315,26 @@ function drawUnit(u) {
     topY = -dh - bob;
   }
 
-  if (u.hp < u.maxHp) {
+  if (u.isHero) {
+    const bw = sizeBase * 0.88;
+    const bh = 6;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(-bw / 2, topY - 7, bw, bh);
+    ctx.strokeStyle = '#ffd54f';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-bw / 2, topY - 7, bw, bh);
+    ctx.fillStyle = u.hp / u.maxHp > 0.45 ? '#4ade80' : '#fb7185';
+    ctx.fillRect(-bw / 2 + 1, topY - 6, Math.max(0, (bw - 2) * (u.hp / u.maxHp)), bh - 2);
+
+    ctx.font = `800 ${Math.max(10, Math.round(11 * cam.zoom))}px "Noto Sans Thai", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+    ctx.lineWidth = 3;
+    const tag = `👑 Lv.${u.level}`;
+    ctx.strokeText(tag, 0, topY - 11);
+    ctx.fillStyle = '#ffd54f';
+    ctx.fillText(tag, 0, topY - 11);
+  } else if (u.hp < u.maxHp) {
     const bw = sizeBase * 0.72;
     ctx.fillStyle = 'rgba(0,0,0,0.82)'; ctx.fillRect(-bw / 2, topY - 4, bw, 4);
     ctx.fillStyle = u.hp / u.maxHp > 0.45 ? '#4ade80' : '#fb7185';
@@ -535,7 +568,84 @@ function updateInspector() {
   const upgBtn = document.getElementById('upgradeTowerBtn');
   if (tile.tower.level >= MAX_TOWER_LEVEL) { upgBtn.textContent = 'MAX LV'; upgBtn.disabled = true; }
   else { upgBtn.textContent = `อัปเกรด (${upgCost}🪙)`; upgBtn.disabled = f.gold < upgCost; }
+  document.getElementById('heroPanel').classList.add('hidden');
   box.classList.remove('hidden');
+}
+
+function openHeroPanel() {
+  state.selectedTileKey = null;
+  document.getElementById('towerInspector').classList.add('hidden');
+  document.getElementById('heroPanel').classList.remove('hidden');
+  updateHeroPanel();
+}
+
+function closeHeroPanel() {
+  document.getElementById('heroPanel').classList.add('hidden');
+}
+
+function updateHeroPanel() {
+  const pf = state.factions[state.playerFaction];
+  if (!pf) return;
+  const stats = getHeroStats(pf, pf.heroLevel);
+  const heroUnit = getFactionHeroUnit(state.playerFaction);
+  const heroUrl = getHeroSpriteUrl(pf.key);
+
+  // Sync left-side Hero quick button
+  const qImg = document.getElementById('heroQuickImg');
+  const qBadge = document.getElementById('heroQuickBadge');
+  if (qImg && qImg.dataset.fk !== pf.key) {
+    qImg.src = heroUrl;
+    qImg.dataset.fk = pf.key;
+  }
+  if (qBadge) {
+    if (!pf.heroUnlocked) {
+      qBadge.textContent = `👑 ${stats.spec.summonCost}🪙`;
+      qBadge.className = 'text-[9px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap';
+    } else if (pf.heroAlive && heroUnit) {
+      qBadge.textContent = `👑 Lv.${pf.heroLevel}`;
+      qBadge.className = 'text-[9px] sm:text-[10px] font-extrabold text-emerald-300 leading-tight whitespace-nowrap';
+    } else {
+      const rCost = getHeroRespawnCost(pf.key, pf.heroLevel);
+      qBadge.textContent = `💀 ${rCost}🪙`;
+      qBadge.className = 'text-[9px] sm:text-[10px] font-extrabold text-rose-300 leading-tight whitespace-nowrap';
+    }
+  }
+
+  const panel = document.getElementById('heroPanel');
+  if (!panel || panel.classList.contains('hidden')) return;
+
+  document.getElementById('heroPanelImg').src = heroUrl;
+  document.getElementById('heroPanelName').textContent = stats.spec.name;
+  document.getElementById('heroPanelLevel').textContent = `Lv.${pf.heroLevel}/${MAX_HERO_LEVEL}`;
+  const hpText = heroUnit ? `${Math.ceil(heroUnit.hp)}/${heroUnit.maxHp}` : `${stats.maxHp}`;
+  document.getElementById('heroPanelStats').textContent = `HP ${hpText} • ATK ${stats.dmg} • ${pf.heroAlive ? '🟢 ในสนามรบ' : (pf.heroUnlocked ? '🔴 รอซื้อเกิดใหม่' : '⚪ ยังไม่ได้อัญเชิญ')}`;
+  document.getElementById('heroPanelDesc').textContent = stats.spec.desc;
+
+  const summonBtn = document.getElementById('heroSummonBtn');
+  if (!pf.heroUnlocked) {
+    summonBtn.textContent = `ซื้อฮีโร่ (${stats.spec.summonCost}🪙)`;
+    summonBtn.disabled = pf.gold < stats.spec.summonCost || !getFactionCastleTile(state.playerFaction);
+  } else if (!pf.heroAlive) {
+    const rCost = getHeroRespawnCost(pf.key, pf.heroLevel);
+    summonBtn.textContent = `เกิดใหม่ที่ฐาน (${rCost}🪙)`;
+    summonBtn.disabled = pf.gold < rCost || !getFactionCastleTile(state.playerFaction);
+  } else {
+    summonBtn.textContent = 'ไปหาฮีโร่ 🎯';
+    summonBtn.disabled = false;
+  }
+
+  const upgBtn = document.getElementById('heroUpgradeBtn');
+  if (!pf.heroUnlocked) {
+    upgBtn.textContent = 'ซื้อฮีโร่ก่อนอัปเกรด';
+    upgBtn.disabled = true;
+  } else if (pf.heroLevel >= MAX_HERO_LEVEL) {
+    upgBtn.textContent = `MAX Lv.${MAX_HERO_LEVEL}`;
+    upgBtn.disabled = true;
+  } else {
+    const uCost = getHeroUpgradeCost(pf.heroLevel);
+    upgBtn.textContent = `อัป Lv.${pf.heroLevel + 1} (${uCost}🪙)`;
+    upgBtn.disabled = pf.gold < uCost;
+  }
 }
 
 function updateHUD() {
@@ -597,6 +707,7 @@ function updateHUD() {
   });
 
   if (state.selectedTileKey) updateInspector();
+  updateHeroPanel();
 }
 
 // =========================================================
@@ -696,7 +807,13 @@ function handleTapTile(clientX, clientY) {
   if (!state.started || state.paused || state.gameOver) return;
   AudioFX.unlock();
   const tile = getTileAtScreen(clientX, clientY);
-  if (!tile) { state.selectedTileKey = null; updateInspector(); return; }
+  if (!tile) { state.selectedTileKey = null; updateInspector(); closeHeroPanel(); return; }
+
+  if (tile.owner === state.playerFaction && tile.tower && tile.tower.isCastle) {
+    AudioFX.click();
+    openHeroPanel();
+    return;
+  }
 
   if (tile.owner === state.playerFaction && tile.tower && !tile.tower.isCastle) {
     state.selectedTileKey = tile.key;
@@ -726,9 +843,48 @@ function handleTapTile(clientX, clientY) {
     }
     state.selectedTileKey = null;
     updateInspector();
+    closeHeroPanel();
     updateHUD();
   }
 }
+
+// Hero Panel & Quick Button actions
+document.getElementById('heroQuickBtn').addEventListener('click', () => {
+  if (!state.started || state.gameOver) return;
+  AudioFX.unlock();
+  AudioFX.click();
+  const panel = document.getElementById('heroPanel');
+  if (panel.classList.contains('hidden')) openHeroPanel();
+  else closeHeroPanel();
+});
+document.getElementById('heroSummonBtn').addEventListener('click', () => {
+  if (!state.started || state.paused || state.gameOver) return;
+  AudioFX.unlock();
+  const pf = state.factions[state.playerFaction];
+  if (!pf) return;
+  if (pf.heroAlive) {
+    const hu = getFactionHeroUnit(state.playerFaction);
+    if (hu) {
+      AudioFX.click();
+      cam.x = hu.wx * BASE_HEX_SIZE;
+      cam.y = hu.wy * BASE_HEX_SIZE * ISO_SCALE_Y;
+      clampCamera();
+    }
+    return;
+  }
+  if (!buyOrRespawnHero(state.playerFaction)) AudioFX.error();
+  updateHUD();
+});
+document.getElementById('heroUpgradeBtn').addEventListener('click', () => {
+  if (!state.started || state.paused || state.gameOver) return;
+  AudioFX.unlock();
+  if (!upgradeHero(state.playerFaction)) AudioFX.error();
+  updateHUD();
+});
+document.getElementById('closeHeroBtn').addEventListener('click', () => {
+  AudioFX.click();
+  closeHeroPanel();
+});
 
 // Camera buttons
 document.getElementById('zoomInBtn').addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); cam.zoom *= 1.18; clampCamera(); });
@@ -756,6 +912,7 @@ function returnToMainMenu() {
   AudioFX.unlock();
   AudioFX.menu();
   AudioFX.stopBGM();
+  closeHeroPanel();
   document.getElementById('gameOverModal').classList.add('hidden');
   document.getElementById('startModal').classList.remove('hidden');
   initGame(false);
@@ -817,7 +974,14 @@ window.addEventListener('keydown', (e) => {
       selectBuildType(TOWER_TYPES[idx].id);
     }
   } else if (e.key === 'Escape') {
-    state.selectedBuildId = null; state.selectedTileKey = null; updateInspector(); updateHUD();
+    state.selectedBuildId = null; state.selectedTileKey = null; updateInspector(); closeHeroPanel(); updateHUD();
+  } else if (e.key.toLowerCase() === 'h') {
+    if (state.started && !state.gameOver) {
+      AudioFX.unlock(); AudioFX.click();
+      const panel = document.getElementById('heroPanel');
+      if (panel.classList.contains('hidden')) openHeroPanel();
+      else closeHeroPanel();
+    }
   } else if (e.code === 'Space') {
     e.preventDefault();
     if (state.started && !state.gameOver) {
