@@ -656,6 +656,7 @@ function updateSimulation(dt) {
   }
 
   if (territoryDirty) { recalcTerritory(); checkWinConditions(); }
+  else if (state.winMode === 'year100' && state.year >= WIN_YEAR_LIMIT) { checkWinConditions(); }
 
   state.uiSyncTimer += dt;
   if (state.uiSyncTimer >= 0.1) { state.uiSyncTimer = 0; updateHUD(); }
@@ -749,15 +750,30 @@ function damageTower(tile, dmg, attackerFactionId) {
 function checkWinConditions() {
   if (state.gameOver) return;
   const aliveFactions = state.factions.filter(f => f.alive);
+  const mode = state.winMode || 'territory75';
 
-  const domWinner = state.factions.find(f => f.alive && f.percent >= WIN_PERCENT);
-  if (domWinner) { triggerGameOver(domWinner.id, `ยึดครองพื้นที่ได้ถึง ${domWinner.percent}% ของเกาะ!`); return; }
+  if (mode === 'territory75') {
+    const domWinner = state.factions.find(f => f.alive && f.percent >= WIN_PERCENT);
+    if (domWinner) { triggerGameOver(domWinner.id, `ยึดครองพื้นที่ได้ถึง ${domWinner.percent}% ของเกาะ!`); return; }
+  }
 
-  if (aliveFactions.length === 1) { triggerGameOver(aliveFactions[0].id, 'ทำลายปราสาทหลักของทุกอาณาจักรสำเร็จ!'); return; }
+  if (aliveFactions.length === 1) {
+    triggerGameOver(aliveFactions[0].id, 'ทำลายปราสาทหลักของทุกอาณาจักรราบคาบ!');
+    return;
+  }
 
   if (!state.factions[state.playerFaction].alive) {
-    const leader = [...aliveFactions].sort((a, b) => b.percent - a.percent)[0];
+    const leader = [...aliveFactions].sort((a, b) => b.percent - a.percent || b.tilesOwned - a.tilesOwned)[0];
     triggerGameOver(leader ? leader.id : -1, 'ปราสาทหลักของคุณถูกทำลายลงแล้ว');
+    return;
+  }
+
+  if (mode === 'year100' && state.year >= WIN_YEAR_LIMIT) {
+    const ranked = [...aliveFactions].sort((a, b) => (b.percent - a.percent) || (b.tilesOwned - a.tilesOwned) || (b.gold - a.gold));
+    const winner = ranked[0];
+    if (winner) {
+      triggerGameOver(winner.id, `ครบ ${WIN_YEAR_LIMIT} ปี — ครองพื้นที่สูงสุด (${winner.percent}%)!`);
+    }
   }
 }
 

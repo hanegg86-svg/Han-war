@@ -554,6 +554,12 @@ function getBossSprite() {
 const MAP_RADIUS = 12; // 469 hex tiles (~1.5x+ larger world for epic long tactical matches!)
 const VOID_OPEN_YEAR = 100;
 const WIN_PERCENT = 75;
+const WIN_YEAR_LIMIT = 100;
+const WIN_MODES = [
+  { id: 'territory75',  badge: '🗺️ ยึด 75%',   name: 'ยึดพื้นที่ 75%',   desc: 'ครองพื้นที่ 75% ก่อนชนะ' },
+  { id: 'year100',      badge: '⏳ ครบ 100 ปี', name: 'ครบ 100 ปี',       desc: 'ครบปี 100 พื้นที่สูงสุดชนะ' },
+  { id: 'annihilation', badge: '⚔️ ราบคาบ',    name: 'ชนะทุกฝ่ายราบคาบ', desc: 'ทำลายปราสาทศัตรูให้หมด' }
+];
 const MAX_TOWERS_PER_TYPE = 4;
 const MAX_DEFENSE_TOWERS = 10;
 const MAX_TOWER_LEVEL = 3;

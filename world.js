@@ -49,6 +49,7 @@ const STAGES = [
 let lobby = {
   stageId: 1,
   difficultyId: 'normal',
+  winMode: 'territory75',
   playerMasterId: 0,      // Earth
   aiMasterIds: [1, 2]     // Fire, Water
 };
@@ -56,6 +57,7 @@ let lobby = {
 let state = {
   stageId: 1,
   difficultyId: 'normal',
+  winMode: 'territory75',
   started: false,
   paused: false,
   gameOver: false,
@@ -89,6 +91,9 @@ let state = {
 
 function getCurrentDifficulty() {
   return DIFFICULTIES.find(d => d.id === state.difficultyId) || DIFFICULTIES[1];
+}
+function getCurrentWinMode() {
+  return WIN_MODES.find(m => m.id === state.winMode) || WIN_MODES[0];
 }
 
 // =========================================================
@@ -184,6 +189,7 @@ function initGame(autoStart = false) {
 
   state.stageId = lobby.stageId;
   state.difficultyId = lobby.difficultyId || 'normal';
+  state.winMode = lobby.winMode || 'territory75';
   const diff = getCurrentDifficulty();
 
   state.factions = activeMasterIds.map((mId, idx) => {
