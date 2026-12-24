@@ -410,6 +410,14 @@ function midiToFreq(m) {
   return 440 * Math.pow(2, (m - 69) / 12);
 }
 
+const FACTION_BGM_FILES = {
+  earth: 'music/bgm_earth.mp3',
+  fire:  'music/bgm_fire.mp3',
+  water: 'music/bgm_water.mp3',
+  wind:  'music/bgm_wind.mp3'
+};
+const FACTION_FALLBACK_THEME = { earth: 4, fire: 3, water: 1, wind: 2 };
+
 const AudioFX = {
   ctx: null,
   muted: false,
@@ -417,6 +425,9 @@ const AudioFX = {
   bgmTimer: null,
   bgmStageId: null,
   bgmStep: 0,
+  bgmAudio: null,
+  bgmFactionKey: null,
+  failedBgmKeys: {},
   noiseBuffer: null,
 
   unlock() {
@@ -446,13 +457,64 @@ const AudioFX = {
       this.bgmMaster.gain.cancelScheduledValues(now);
       this.bgmMaster.gain.setTargetAtTime(this.muted ? 0 : 0.72, now, 0.06);
     }
+    if (this.bgmAudio) {
+      this.bgmAudio.muted = this.muted;
+      this.bgmAudio.volume = this.muted ? 0 : 0.48;
+    }
+  },
+
+  startFactionBGM(factionKey, stageId = 1) {
+    this.unlock();
+    const fk = FACTION_BGM_FILES[factionKey] ? factionKey : 'earth';
+    const fallbackSid = FACTION_FALLBACK_THEME[fk] || stageId || 1;
+
+    // Already playing this faction's MP3 track
+    if (this.bgmAudio && this.bgmFactionKey === fk && !this.bgmAudio.paused) return;
+
+    this.stopBGM();
+    this.bgmFactionKey = fk;
+
+    if (this.failedBgmKeys[fk]) {
+      this.startBGM(fallbackSid);
+      return;
+    }
+
+    const audio = new Audio(FACTION_BGM_FILES[fk]);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.muted = this.muted;
+    audio.volume = this.muted ? 0 : 0.48;
+    this.bgmAudio = audio;
+
+    let fellBack = false;
+    const fallbackToSynth = () => {
+      if (fellBack) return;
+      fellBack = true;
+      this.failedBgmKeys[fk] = true;
+      if (this.bgmAudio === audio) {
+        this.bgmAudio = null;
+        this.startBGM(fallbackSid);
+      }
+    };
+
+    audio.addEventListener('error', fallbackToSynth, { once: true });
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // Fallback if file is missing or cannot play
+        fallbackToSynth();
+      });
+    }
   },
 
   startBGM(stageId) {
     this.unlock();
     const sid = BGM_THEMES[stageId] ? stageId : 1;
     if (this.bgmTimer && this.bgmStageId === sid) return;
-    this.stopBGM();
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
     this.bgmStageId = sid;
     this.bgmStep = 0;
     const theme = BGM_THEMES[sid];
@@ -505,6 +567,14 @@ const AudioFX = {
       this.bgmTimer = null;
     }
     this.bgmStageId = null;
+    if (this.bgmAudio) {
+      try {
+        this.bgmAudio.pause();
+        this.bgmAudio.currentTime = 0;
+      } catch (_) {}
+      this.bgmAudio = null;
+    }
+    this.bgmFactionKey = null;
   },
 
   _bgmNote(freq, dur, wave, vol, cutoff, now) {

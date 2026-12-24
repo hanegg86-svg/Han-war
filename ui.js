@@ -919,6 +919,11 @@ function returnToMainMenu() {
   renderLobbyPickers();
 }
 
+function startCurrentBGM() {
+  const pf = state.factions[state.playerFaction];
+  AudioFX.startFactionBGM(pf ? pf.key : 'earth', state.stageId);
+}
+
 // Top HUD buttons
 document.getElementById('menuBtn').addEventListener('click', returnToMainMenu);
 
@@ -929,7 +934,7 @@ document.getElementById('pauseBtn').addEventListener('click', () => {
   state.paused = !state.paused;
   document.getElementById('pauseBtn').textContent = state.paused ? '▶' : '⏸';
   if (state.paused) AudioFX.stopBGM();
-  else AudioFX.startBGM(state.stageId);
+  else startCurrentBGM();
 });
 document.getElementById('speedBtn').addEventListener('click', () => {
   AudioFX.unlock();
@@ -943,27 +948,27 @@ document.getElementById('muteBtn').addEventListener('click', () => {
   AudioFX.setMuted(!AudioFX.muted);
   document.getElementById('muteBtn').textContent = AudioFX.muted ? '🔇' : '🔊';
   if (!AudioFX.muted && state.started && !state.paused && !state.gameOver) {
-    AudioFX.startBGM(state.stageId);
+    startCurrentBGM();
   }
 });
 document.getElementById('restartBtn').addEventListener('click', () => {
   AudioFX.unlock();
   AudioFX.startBattle();
   initGame(true);
-  AudioFX.startBGM(state.stageId);
+  startCurrentBGM();
 });
 document.getElementById('startGameBtn').addEventListener('click', () => {
   AudioFX.unlock();
   AudioFX.startBattle();
   document.getElementById('startModal').classList.add('hidden');
   state.started = true;
-  AudioFX.startBGM(state.stageId);
+  startCurrentBGM();
 });
 document.getElementById('playAgainBtn').addEventListener('click', () => {
   AudioFX.unlock();
   AudioFX.startBattle();
   initGame(true);
-  AudioFX.startBGM(state.stageId);
+  startCurrentBGM();
 });
 document.getElementById('changeFactionBtn').addEventListener('click', returnToMainMenu);
 
@@ -989,7 +994,7 @@ window.addEventListener('keydown', (e) => {
       state.paused = !state.paused;
       document.getElementById('pauseBtn').textContent = state.paused ? '▶' : '⏸';
       if (state.paused) AudioFX.stopBGM();
-      else AudioFX.startBGM(state.stageId);
+      else startCurrentBGM();
     }
   } else if (e.key.toLowerCase() === 'f') {
     AudioFX.click();
