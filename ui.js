@@ -362,9 +362,9 @@ function drawUnit(u) {
     ctx.textAlign = 'center';
     ctx.strokeStyle = 'rgba(0,0,0,0.92)';
     ctx.lineWidth = 3;
-    const tag = `👑 Lv.${u.level}`;
+    const tag = `${u.heroIdx === 1 ? '⭐' : '👑'} Lv.${u.level}`;
     ctx.strokeText(tag, 0, topY - 11);
-    ctx.fillStyle = '#ffd54f';
+    ctx.fillStyle = u.heroIdx === 1 ? '#7dd3fc' : '#ffd54f';
     ctx.fillText(tag, 0, topY - 11);
   } else if (u.hp < u.maxHp) {
     const bw = sizeBase * 0.72;
@@ -645,7 +645,8 @@ function updateInspector() {
   box.classList.remove('hidden');
 }
 
-function openHeroPanel() {
+function openHeroPanel(heroIdx) {
+  if (typeof heroIdx === 'number') state.selectedHeroIdx = heroIdx;
   state.selectedTileKey = null;
   document.getElementById('towerInspector').classList.add('hidden');
   document.getElementById('heroPanel').classList.remove('hidden');
@@ -658,48 +659,74 @@ function closeHeroPanel() {
 
 function updateHeroPanel() {
   const pf = state.factions[state.playerFaction];
-  if (!pf) return;
-  const stats = getHeroStats(pf, pf.heroLevel);
-  const heroUnit = getFactionHeroUnit(state.playerFaction);
-  const heroUrl = getHeroSpriteUrl(pf.key);
+  if (!pf || !pf.heroes) return;
 
-  // Sync left-side Hero quick button
-  const qImg = document.getElementById('heroQuickImg');
-  const qBadge = document.getElementById('heroQuickBadge');
-  if (qImg && qImg.dataset.fk !== pf.key) {
-    qImg.src = heroUrl;
-    qImg.dataset.fk = pf.key;
-  }
-  if (qBadge) {
-    if (!pf.heroUnlocked) {
-      qBadge.textContent = `👑 ${stats.spec.summonCost}🪙`;
-      qBadge.className = 'text-[9px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap';
-    } else if (pf.heroAlive && heroUnit) {
-      qBadge.textContent = `👑 Lv.${pf.heroLevel}`;
-      qBadge.className = 'text-[9px] sm:text-[10px] font-extrabold text-emerald-300 leading-tight whitespace-nowrap';
-    } else {
-      const rCost = getHeroRespawnCost(pf.key, pf.heroLevel);
-      qBadge.textContent = `💀 ${rCost}🪙`;
-      qBadge.className = 'text-[9px] sm:text-[10px] font-extrabold text-rose-300 leading-tight whitespace-nowrap';
+  // Sync both left-side Hero quick buttons
+  for (let hIdx = 0; hIdx < 2; hIdx++) {
+    const hSlot = pf.heroes[hIdx];
+    const stats = getHeroStats(pf, hSlot.level, hIdx);
+    const heroUnit = getFactionHeroUnit(state.playerFaction, hIdx);
+    const heroUrl = getHeroSpriteUrl(pf.key, hIdx);
+    const icon = hIdx === 1 ? '⭐' : '👑';
+
+    const qImg = document.getElementById(`heroQuickImg${hIdx}`);
+    const qBadge = document.getElementById(`heroQuickBadge${hIdx}`);
+    if (qImg && qImg.dataset.fk !== `${pf.key}_${hIdx}`) {
+      qImg.src = heroUrl;
+      qImg.dataset.fk = `${pf.key}_${hIdx}`;
+    }
+    if (qBadge) {
+      if (!hSlot.unlocked) {
+        qBadge.textContent = `${icon} ${stats.spec.summonCost}🪙`;
+        qBadge.className = `text-[9px] sm:text-[10px] font-extrabold ${hIdx === 1 ? 'text-sky-300' : 'text-amber-300'} leading-tight whitespace-nowrap`;
+      } else if (hSlot.alive && heroUnit) {
+        qBadge.textContent = `${icon} Lv.${hSlot.level}`;
+        qBadge.className = 'text-[9px] sm:text-[10px] font-extrabold text-emerald-300 leading-tight whitespace-nowrap';
+      } else {
+        const rCost = getHeroRespawnCost(pf.key, hSlot.level, hIdx);
+        qBadge.textContent = `💀 ${rCost}🪙`;
+        qBadge.className = 'text-[9px] sm:text-[10px] font-extrabold text-rose-300 leading-tight whitespace-nowrap';
+      }
     }
   }
 
   const panel = document.getElementById('heroPanel');
   if (!panel || panel.classList.contains('hidden')) return;
 
+  const selIdx = state.selectedHeroIdx === 1 ? 1 : 0;
+  for (let hIdx = 0; hIdx < 2; hIdx++) {
+    const tab = document.getElementById(`heroTab${hIdx}`);
+    if (!tab) continue;
+    const sp = getHeroSpec(pf.key, hIdx);
+    const icon = hIdx === 1 ? '⭐' : '👑';
+    tab.textContent = `${icon} ${sp.shortName}`;
+    if (hIdx === selIdx) {
+      tab.className = hIdx === 1
+        ? 'flex-1 text-[10px] sm:text-xs font-extrabold px-2 py-1 rounded-lg border border-sky-300/80 bg-sky-400/20 text-sky-200 transition truncate'
+        : 'flex-1 text-[10px] sm:text-xs font-extrabold px-2 py-1 rounded-lg border border-amber-300/80 bg-amber-400/20 text-amber-200 transition truncate';
+    } else {
+      tab.className = 'flex-1 text-[10px] sm:text-xs font-extrabold px-2 py-1 rounded-lg border border-white/15 bg-slate-900/70 text-slate-300 hover:text-white transition truncate';
+    }
+  }
+
+  const hSlot = pf.heroes[selIdx];
+  const stats = getHeroStats(pf, hSlot.level, selIdx);
+  const heroUnit = getFactionHeroUnit(state.playerFaction, selIdx);
+  const heroUrl = getHeroSpriteUrl(pf.key, selIdx);
+
   document.getElementById('heroPanelImg').src = heroUrl;
   document.getElementById('heroPanelName').textContent = stats.spec.name;
-  document.getElementById('heroPanelLevel').textContent = `Lv.${pf.heroLevel}/${MAX_HERO_LEVEL}`;
+  document.getElementById('heroPanelLevel').textContent = `Lv.${hSlot.level}/${MAX_HERO_LEVEL}`;
   const hpText = heroUnit ? `${Math.ceil(heroUnit.hp)}/${heroUnit.maxHp}` : `${stats.maxHp}`;
-  document.getElementById('heroPanelStats').textContent = `HP ${hpText} • ATK ${stats.dmg} • ${pf.heroAlive ? '🟢 ในสนามรบ' : (pf.heroUnlocked ? '🔴 รอซื้อเกิดใหม่' : '⚪ ยังไม่ได้อัญเชิญ')}`;
+  document.getElementById('heroPanelStats').textContent = `HP ${hpText} • ATK ${stats.dmg} • ${hSlot.alive ? '🟢 ในสนามรบ' : (hSlot.unlocked ? '🔴 รอซื้อเกิดใหม่' : '⚪ ยังไม่ได้อัญเชิญ')}`;
   document.getElementById('heroPanelDesc').textContent = stats.spec.desc;
 
   const summonBtn = document.getElementById('heroSummonBtn');
-  if (!pf.heroUnlocked) {
+  if (!hSlot.unlocked) {
     summonBtn.textContent = `ซื้อฮีโร่ (${stats.spec.summonCost}🪙)`;
     summonBtn.disabled = pf.gold < stats.spec.summonCost || !getFactionCastleTile(state.playerFaction);
-  } else if (!pf.heroAlive) {
-    const rCost = getHeroRespawnCost(pf.key, pf.heroLevel);
+  } else if (!hSlot.alive) {
+    const rCost = getHeroRespawnCost(pf.key, hSlot.level, selIdx);
     summonBtn.textContent = `เกิดใหม่ที่ฐาน (${rCost}🪙)`;
     summonBtn.disabled = pf.gold < rCost || !getFactionCastleTile(state.playerFaction);
   } else {
@@ -708,15 +735,15 @@ function updateHeroPanel() {
   }
 
   const upgBtn = document.getElementById('heroUpgradeBtn');
-  if (!pf.heroUnlocked) {
+  if (!hSlot.unlocked) {
     upgBtn.textContent = 'ซื้อฮีโร่ก่อนอัปเกรด';
     upgBtn.disabled = true;
-  } else if (pf.heroLevel >= MAX_HERO_LEVEL) {
+  } else if (hSlot.level >= MAX_HERO_LEVEL) {
     upgBtn.textContent = `MAX Lv.${MAX_HERO_LEVEL}`;
     upgBtn.disabled = true;
   } else {
-    const uCost = getHeroUpgradeCost(pf.heroLevel);
-    upgBtn.textContent = `อัป Lv.${pf.heroLevel + 1} (${uCost}🪙)`;
+    const uCost = getHeroUpgradeCost(hSlot.level);
+    upgBtn.textContent = `อัป Lv.${hSlot.level + 1} (${uCost}🪙)`;
     upgBtn.disabled = pf.gold < uCost;
   }
 }
@@ -921,22 +948,39 @@ function handleTapTile(clientX, clientY) {
   }
 }
 
-// Hero Panel & Quick Button actions
-document.getElementById('heroQuickBtn').addEventListener('click', () => {
-  if (!state.started || state.gameOver) return;
-  AudioFX.unlock();
-  AudioFX.click();
-  const panel = document.getElementById('heroPanel');
-  if (panel.classList.contains('hidden')) openHeroPanel();
-  else closeHeroPanel();
+// Hero Panel & Quick Button actions (Hero 1 & Hero 2)
+[0, 1].forEach(hIdx => {
+  const btn = document.getElementById(`heroQuickBtn${hIdx}`);
+  if (btn) {
+    btn.addEventListener('click', () => {
+      if (!state.started || state.gameOver) return;
+      AudioFX.unlock();
+      AudioFX.click();
+      const panel = document.getElementById('heroPanel');
+      if (!panel.classList.contains('hidden') && state.selectedHeroIdx === hIdx) closeHeroPanel();
+      else openHeroPanel(hIdx);
+    });
+  }
+  const tab = document.getElementById(`heroTab${hIdx}`);
+  if (tab) {
+    tab.addEventListener('click', () => {
+      if (!state.started || state.gameOver) return;
+      AudioFX.unlock();
+      AudioFX.click();
+      state.selectedHeroIdx = hIdx;
+      updateHeroPanel();
+    });
+  }
 });
 document.getElementById('heroSummonBtn').addEventListener('click', () => {
   if (!state.started || state.paused || state.gameOver) return;
   AudioFX.unlock();
   const pf = state.factions[state.playerFaction];
-  if (!pf) return;
-  if (pf.heroAlive) {
-    const hu = getFactionHeroUnit(state.playerFaction);
+  if (!pf || !pf.heroes) return;
+  const selIdx = state.selectedHeroIdx === 1 ? 1 : 0;
+  const hSlot = pf.heroes[selIdx];
+  if (hSlot && hSlot.alive) {
+    const hu = getFactionHeroUnit(state.playerFaction, selIdx);
     if (hu) {
       AudioFX.click();
       cam.x = hu.wx * BASE_HEX_SIZE;
@@ -945,13 +989,14 @@ document.getElementById('heroSummonBtn').addEventListener('click', () => {
     }
     return;
   }
-  if (!buyOrRespawnHero(state.playerFaction)) AudioFX.error();
+  if (!buyOrRespawnHero(state.playerFaction, selIdx)) AudioFX.error();
   updateHUD();
 });
 document.getElementById('heroUpgradeBtn').addEventListener('click', () => {
   if (!state.started || state.paused || state.gameOver) return;
   AudioFX.unlock();
-  if (!upgradeHero(state.playerFaction)) AudioFX.error();
+  const selIdx = state.selectedHeroIdx === 1 ? 1 : 0;
+  if (!upgradeHero(state.playerFaction, selIdx)) AudioFX.error();
   updateHUD();
 });
 document.getElementById('closeHeroBtn').addEventListener('click', () => {
@@ -1053,12 +1098,13 @@ window.addEventListener('keydown', (e) => {
     }
   } else if (e.key === 'Escape') {
     state.selectedBuildId = null; state.selectedTileKey = null; updateInspector(); closeHeroPanel(); updateHUD();
-  } else if (e.key.toLowerCase() === 'h') {
+  } else if (e.key.toLowerCase() === 'h' || e.key.toLowerCase() === 'j') {
     if (state.started && !state.gameOver) {
+      const hIdx = e.key.toLowerCase() === 'j' ? 1 : 0;
       AudioFX.unlock(); AudioFX.click();
       const panel = document.getElementById('heroPanel');
-      if (panel.classList.contains('hidden')) openHeroPanel();
-      else closeHeroPanel();
+      if (!panel.classList.contains('hidden') && state.selectedHeroIdx === hIdx) closeHeroPanel();
+      else openHeroPanel(hIdx);
     }
   } else if (e.code === 'Space') {
     e.preventDefault();

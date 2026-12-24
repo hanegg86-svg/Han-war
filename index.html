@@ -53,11 +53,15 @@
     </div>
   </header>
 
-  <!-- Left-Side Clan Hero Quick Button -->
-  <div class="fixed left-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center">
-    <button id="heroQuickBtn" class="hud-panel hover:bg-slate-800/90 rounded-2xl p-1.5 flex flex-col items-center gap-0.5 w-14 sm:w-16 border-2 border-amber-300/70 transition shadow-lg" title="จัดการฮีโร่ประจำเผ่า (H)">
-      <img id="heroQuickImg" src="" alt="Hero" class="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow" />
-      <span id="heroQuickBadge" class="text-[9px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">👑 ซื้อ</span>
+  <!-- Left-Side Clan Hero Quick Buttons (Hero 1 & Hero 2) -->
+  <div class="fixed left-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5">
+    <button id="heroQuickBtn0" class="hud-panel hover:bg-slate-800/90 rounded-2xl p-1.5 flex flex-col items-center gap-0.5 w-14 sm:w-16 border-2 border-amber-300/70 transition shadow-lg" title="จัดการฮีโร่ 1 ประจำเผ่า (H)">
+      <img id="heroQuickImg0" src="" alt="Hero 1" class="w-8 h-8 sm:w-10 sm:h-10 object-contain drop-shadow" />
+      <span id="heroQuickBadge0" class="text-[9px] sm:text-[10px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">👑 ซื้อ</span>
+    </button>
+    <button id="heroQuickBtn1" class="hud-panel hover:bg-slate-800/90 rounded-2xl p-1.5 flex flex-col items-center gap-0.5 w-14 sm:w-16 border-2 border-sky-300/70 transition shadow-lg" title="จัดการฮีโร่ 2 ประจำเผ่า (J)">
+      <img id="heroQuickImg1" src="" alt="Hero 2" class="w-8 h-8 sm:w-10 sm:h-10 object-contain drop-shadow" />
+      <span id="heroQuickBadge1" class="text-[9px] sm:text-[10px] font-extrabold text-sky-300 leading-tight whitespace-nowrap">⭐ ซื้อ</span>
     </button>
   </div>
 
@@ -78,20 +82,24 @@
     </div>
   </div>
 
-  <!-- Clan Hero Panel (Summon / Paid Respawn / Upgrade Lv.1-10) -->
+  <!-- Clan Hero Panel (Hero 1 & Hero 2: Summon / Paid Respawn / Upgrade Lv.1-5) -->
   <div id="heroPanel" class="hidden fixed bottom-32 sm:bottom-32 inset-x-0 z-30 px-2 flex justify-center pointer-events-none">
     <div class="hud-panel rounded-2xl px-2.5 sm:px-3 py-2 flex flex-col gap-1.5 w-full max-w-md border-amber-300/70 pointer-events-auto animate-pop">
+      <div class="flex items-center gap-1.5">
+        <button id="heroTab0" class="flex-1 text-[10px] sm:text-xs font-extrabold px-2 py-1 rounded-lg border border-amber-300/70 bg-amber-400/20 text-amber-200 transition truncate">👑 ฮีโร่ 1</button>
+        <button id="heroTab1" class="flex-1 text-[10px] sm:text-xs font-extrabold px-2 py-1 rounded-lg border border-white/15 bg-slate-900/70 text-slate-300 transition truncate">⭐ ฮีโร่ 2</button>
+        <button id="closeHeroBtn" class="text-slate-300 hover:text-white text-sm font-bold px-1.5">✕</button>
+      </div>
       <div class="flex items-center gap-2">
         <img id="heroPanelImg" src="" alt="Hero" class="w-11 h-11 object-contain shrink-0 drop-shadow" />
         <div class="leading-tight flex-1 min-w-0">
           <div class="flex items-center gap-1.5">
             <span id="heroPanelName" class="text-xs sm:text-sm font-extrabold text-amber-300 truncate">ราชันพฤกษา โกรธา</span>
-            <span id="heroPanelLevel" class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-lg bg-amber-400/20 text-amber-200 shrink-0">Lv.1/10</span>
+            <span id="heroPanelLevel" class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-lg bg-amber-400/20 text-amber-200 shrink-0">Lv.1/5</span>
           </div>
-          <div id="heroPanelStats" class="text-[10px] sm:text-[11px] text-sky-200 truncate mt-0.5">HP 320 • ATK 24</div>
-          <div id="heroPanelDesc" class="text-[9px] sm:text-[10px] text-sky-100/80 truncate">เกิดจากฐานแรก • อัปเกรดได้สูงสุด 10 ระดับ</div>
+          <div id="heroPanelStats" class="text-[10px] sm:text-[11px] text-sky-200 truncate mt-0.5">HP 255 • ATK 19</div>
+          <div id="heroPanelDesc" class="text-[9px] sm:text-[10px] text-sky-100/80 truncate">เกิดจากฐานแรก • อัปเกรดได้สูงสุด 5 ระดับ</div>
         </div>
-        <button id="closeHeroBtn" class="text-slate-300 hover:text-white text-sm font-bold px-1 self-start">✕</button>
       </div>
       <div class="grid grid-cols-2 gap-1.5">
         <button id="heroSummonBtn" class="bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-extrabold text-[11px] sm:text-xs px-2.5 py-1.5 rounded-xl transition whitespace-nowrap">

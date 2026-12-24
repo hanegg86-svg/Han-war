@@ -166,6 +166,7 @@ function initGame(autoStart = false) {
   state.particles = [];
   state.floatingTexts = [];
   state.selectedTileKey = null;
+  state.selectedHeroIdx = 0;
   state.bannerTimer = 0;
 
   state.stageId = lobby.stageId;
@@ -188,9 +189,10 @@ function initGame(autoStart = false) {
       percent: 0,
       unitsSpawned: 0,
       towersBuilt: 0,
-      heroUnlocked: false,
-      heroLevel: 1,
-      heroAlive: false,
+      heroes: [
+        { unlocked: false, level: 1, alive: false },
+        { unlocked: false, level: 1, alive: false }
+      ],
       aiTimer: (2.2 + Math.random() * 1.8) * diff.aiThinkMult
     };
   });
@@ -574,25 +576,27 @@ function getFactionCastleTile(factionId) {
   return state.tiles.find(t => t.owner === factionId && t.tower && t.tower.isCastle) || null;
 }
 
-function getFactionHeroUnit(factionId) {
-  return state.units.find(u => u.faction === factionId && u.isHero && u.hp > 0) || null;
+function getFactionHeroUnit(factionId, heroIdx = 0) {
+  return state.units.find(u => u.faction === factionId && u.isHero && (u.heroIdx || 0) === heroIdx && u.hp > 0) || null;
 }
 
-function buyOrRespawnHero(factionId) {
+function buyOrRespawnHero(factionId, heroIdx = 0) {
   const f = state.factions[factionId];
   if (!f || !f.alive) return false;
-  if (f.heroAlive || getFactionHeroUnit(factionId)) return false;
+  const hSlot = f.heroes && f.heroes[heroIdx];
+  if (!hSlot) return false;
+  if (hSlot.alive || getFactionHeroUnit(factionId, heroIdx)) return false;
   const castleTile = getFactionCastleTile(factionId);
   if (!castleTile) return false;
 
-  const isRespawn = f.heroUnlocked;
-  const stats = getHeroStats(f, f.heroLevel);
-  const cost = isRespawn ? getHeroRespawnCost(f.key, f.heroLevel) : stats.spec.summonCost;
+  const isRespawn = hSlot.unlocked;
+  const stats = getHeroStats(f, hSlot.level, heroIdx);
+  const cost = isRespawn ? getHeroRespawnCost(f.key, hSlot.level, heroIdx) : stats.spec.summonCost;
   if (f.gold < cost) return false;
 
   f.gold -= cost;
-  f.heroUnlocked = true;
-  f.heroAlive = true;
+  hSlot.unlocked = true;
+  hSlot.alive = true;
   castleTile.tower.bounce = 1.0;
 
   const angle = Math.random() * Math.PI * 2;
@@ -600,9 +604,10 @@ function buyOrRespawnHero(factionId) {
   state.units.push({
     id: state.nextUnitId++,
     faction: factionId,
-    type: 'hero',
+    type: stats.spec.spriteType || 'hero',
     isHero: true,
-    level: f.heroLevel,
+    heroIdx,
+    level: hSlot.level,
     wx: castleTile.wx + Math.cos(angle) * jitter,
     wy: castleTile.wy + Math.sin(angle) * jitter,
     hp: stats.maxHp,
@@ -629,41 +634,44 @@ function buyOrRespawnHero(factionId) {
   spawnParticles(castleTile.wx, castleTile.wy, stats.spec.auraColor, 18);
   if (factionId === state.playerFaction) {
     AudioFX.startBattle();
-    addFloatingText(castleTile.wx, castleTile.wy - 0.45, isRespawn ? `👑 ${stats.spec.shortName} เกิดใหม่! -${cost}🪙` : `👑 อัญเชิญ ${stats.spec.shortName}! -${cost}🪙`, '#ffd54f');
+    const icon = heroIdx === 1 ? '⭐' : '👑';
+    addFloatingText(castleTile.wx, castleTile.wy - 0.45, isRespawn ? `${icon} ${stats.spec.shortName} เกิดใหม่! -${cost}🪙` : `${icon} อัญเชิญ ${stats.spec.shortName}! -${cost}🪙`, '#ffd54f');
     updateHeroPanel();
     updateHUD();
   }
   return true;
 }
 
-function upgradeHero(factionId) {
+function upgradeHero(factionId, heroIdx = 0) {
   const f = state.factions[factionId];
-  if (!f || !f.alive || !f.heroUnlocked) return false;
-  if (f.heroLevel >= MAX_HERO_LEVEL) return false;
-  const cost = getHeroUpgradeCost(f.heroLevel);
+  const hSlot = f && f.heroes && f.heroes[heroIdx];
+  if (!f || !f.alive || !hSlot || !hSlot.unlocked) return false;
+  if (hSlot.level >= MAX_HERO_LEVEL) return false;
+  const cost = getHeroUpgradeCost(hSlot.level);
   if (f.gold < cost) return false;
 
   f.gold -= cost;
-  f.heroLevel++;
-  const stats = getHeroStats(f, f.heroLevel);
-  const heroUnit = getFactionHeroUnit(factionId);
+  hSlot.level++;
+  const stats = getHeroStats(f, hSlot.level, heroIdx);
+  const heroUnit = getFactionHeroUnit(factionId, heroIdx);
+  const icon = heroIdx === 1 ? '⭐' : '👑';
   if (heroUnit) {
     const gainedHp = Math.max(0, stats.maxHp - heroUnit.maxHp);
-    heroUnit.level = f.heroLevel;
+    heroUnit.level = hSlot.level;
     heroUnit.maxHp = stats.maxHp;
     heroUnit.hp = Math.min(stats.maxHp, heroUnit.hp + gainedHp + Math.round(stats.maxHp * 0.2));
     heroUnit.dmg = stats.dmg;
     heroUnit.selfRegen = stats.selfRegen;
     spawnParticles(heroUnit.wx, heroUnit.wy, '#ffd54f', 18);
     if (factionId === state.playerFaction) {
-      addFloatingText(heroUnit.wx, heroUnit.wy - 0.45, `👑 HERO LV.${f.heroLevel}!`, '#ffd54f');
+      addFloatingText(heroUnit.wx, heroUnit.wy - 0.45, `${icon} ${stats.spec.shortName} LV.${hSlot.level}!`, '#ffd54f');
     }
   } else {
     const castleTile = getFactionCastleTile(factionId);
     if (castleTile) {
       spawnParticles(castleTile.wx, castleTile.wy, '#ffd54f', 14);
       if (factionId === state.playerFaction) {
-        addFloatingText(castleTile.wx, castleTile.wy - 0.45, `👑 HERO LV.${f.heroLevel}!`, '#ffd54f');
+        addFloatingText(castleTile.wx, castleTile.wy - 0.45, `${icon} ${stats.spec.shortName} LV.${hSlot.level}!`, '#ffd54f');
       }
     }
   }
@@ -793,13 +801,20 @@ function updateAI(dt) {
     }
     const canBuildType = (id) => (typeCounts[id] || 0) < getMaxTowersForType(id);
 
-    // AI Hero management: summon, paid respawn, and upgrade (up to Lv.10)
-    if (myTowers.length >= 2) {
-      if (!f.heroAlive && Math.random() < diff.aiHeroChance) {
-        if (buyOrRespawnHero(f.id)) continue;
-      } else if (f.heroUnlocked && f.heroLevel < MAX_HERO_LEVEL && Math.random() < diff.aiHeroChance * 0.7) {
-        if (upgradeHero(f.id)) continue;
+    // AI Hero management: summon, paid respawn, and upgrade both heroes (up to Lv.5)
+    if (myTowers.length >= 2 && f.heroes) {
+      const heroOrder = myTowers.length >= 4 && Math.random() < 0.45 ? [1, 0] : [0, 1];
+      let didHeroAction = false;
+      for (const hIdx of heroOrder) {
+        if (hIdx === 1 && myTowers.length < 4) continue;
+        const hSlot = f.heroes[hIdx];
+        if (!hSlot.alive && Math.random() < diff.aiHeroChance) {
+          if (buyOrRespawnHero(f.id, hIdx)) { didHeroAction = true; break; }
+        } else if (hSlot.unlocked && hSlot.level < MAX_HERO_LEVEL && Math.random() < diff.aiHeroChance * 0.7) {
+          if (upgradeHero(f.id, hIdx)) { didHeroAction = true; break; }
+        }
       }
+      if (didHeroAction) continue;
     }
 
     const upgradeChance = myTowers.length >= 6 ? Math.min(0.8, diff.aiUpgradeChance + 0.16) : diff.aiUpgradeChance;
@@ -1145,11 +1160,14 @@ function updateSimulation(dt) {
     state.units = state.units.filter(u => {
       if (deadUnits.has(u.id) || u.hp <= 0) {
         if (u.isHero && state.factions[u.faction]) {
-          state.factions[u.faction].heroAlive = false;
+          const hIdx = u.heroIdx || 0;
+          const fac = state.factions[u.faction];
+          if (fac.heroes && fac.heroes[hIdx]) fac.heroes[hIdx].alive = false;
           spawnParticles(u.wx, u.wy, '#fb7185', 18);
           if (u.faction === state.playerFaction) {
+            const spec = getHeroSpec(fac.key, hIdx);
             AudioFX.towerDestroy();
-            addFloatingText(u.wx, u.wy - 0.4, '💀 ฮีโร่ล้มแล้ว! กดซื้อเกิดใหม่ที่ฐาน', '#fb7185');
+            addFloatingText(u.wx, u.wy - 0.4, `💀 ${spec.shortName} ล้มแล้ว! กดซื้อเกิดใหม่ที่ฐาน`, '#fb7185');
             updateHeroPanel();
           }
         }
