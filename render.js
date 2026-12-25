@@ -20,17 +20,46 @@ function hexCorners(cx, cy, size, yScale) {
   return pts;
 }
 
+function drawMapBackground() {
+  const bg = getMapSprite(`bg_stage${state.stageId || 1}`);
+  if (!bg) return;
+  const coverSize = Math.max(width, height) * 1.24;
+  const maxShift = (coverSize - Math.max(width, height)) * 0.45;
+  const px = Math.max(-maxShift, Math.min(maxShift, -cam.x * 0.08));
+  const py = Math.max(-maxShift, Math.min(maxShift, -cam.y * 0.08));
+  const dx = (width - coverSize) / 2 + px;
+  const dy = (height - coverSize) / 2 + py;
+
+  ctx.save();
+  ctx.drawImage(bg, dx, dy, coverSize, coverSize);
+  // Subtle atmospheric darkening/vignette so foreground hex tiles and HUD pop cleanly
+  const isBrightSky = state.stageId === 2;
+  const grad = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.18, width / 2, height / 2, Math.max(width, height) * 0.78);
+  grad.addColorStop(0, isBrightSky ? 'rgba(10, 28, 64, 0.24)' : 'rgba(5, 10, 26, 0.12)');
+  grad.addColorStop(1, isBrightSky ? 'rgba(6, 18, 46, 0.50)' : 'rgba(4, 8, 22, 0.42)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
 function drawEnergyRings() {
   const center = worldToScreen(0, 0);
   const hs = currentHexSize();
   const rx = hs * (MAP_RADIUS * 1.85 + 1.4);
   const ry = rx * ISO_SCALE_Y;
+  const ringRGB = state.stageId === 3
+    ? '251, 146, 60'
+    : state.stageId === 4
+      ? '45, 212, 191'
+      : state.stageId === 1
+        ? '167, 139, 250'
+        : '56, 189, 248';
   ctx.save();
   for (let i = 0; i < 3; i++) {
     const pulse = Math.sin(state.ringPhase + i * 1.4) * 4 * cam.zoom;
     ctx.beginPath();
     ctx.ellipse(center.x, center.y + 8 * cam.zoom, rx + i * 22 * cam.zoom + pulse, ry + i * 14 * cam.zoom + pulse * 0.6, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = i === 0 ? 'rgba(72, 219, 251, 0.55)' : i === 1 ? 'rgba(56, 189, 248, 0.30)' : 'rgba(56, 189, 248, 0.14)';
+    ctx.strokeStyle = i === 0 ? `rgba(${ringRGB}, 0.55)` : i === 1 ? `rgba(${ringRGB}, 0.28)` : `rgba(${ringRGB}, 0.14)`;
     ctx.lineWidth = (i === 0 ? 4 : 2.5) * cam.zoom;
     ctx.stroke();
   }
@@ -401,6 +430,7 @@ function drawUnit(u) {
 
 function render() {
   ctx.clearRect(0, 0, width, height);
+  drawMapBackground();
   drawEnergyRings();
 
   const sortedTiles = [...state.tiles].sort((a, b) => a.wy - b.wy);
