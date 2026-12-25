@@ -66,6 +66,139 @@ function drawEnergyRings() {
   ctx.restore();
 }
 
+let TILE_PATTERNS = null;
+function makeTilePattern(drawFn) {
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 96;
+  const g = c.getContext('2d');
+  drawFn(g, 96, 96);
+  return ctx.createPattern(c, 'repeat');
+}
+
+function getTilePatterns() {
+  if (TILE_PATTERNS) return TILE_PATTERNS;
+  TILE_PATTERNS = {
+    earth: makeTilePattern((g, w, h) => {
+      // Lush emerald grass blades, moss patches & sunlit clover dots
+      g.fillStyle = 'rgba(20, 83, 45, 0.22)';
+      for (let i = 0; i < 18; i++) {
+        const x = (i * 29) % w, y = (i * 43) % h;
+        g.beginPath(); g.ellipse(x, y, 7, 3.5, 0.2, 0, Math.PI * 2); g.fill();
+      }
+      g.strokeStyle = 'rgba(187, 247, 208, 0.42)';
+      g.lineWidth = 1.2;
+      for (let i = 0; i < 28; i++) {
+        const x = (i * 19 + 7) % w, y = (i * 31 + 11) % h;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x - 2, y - 5); g.moveTo(x, y); g.lineTo(x + 2, y - 4); g.stroke();
+      }
+    }),
+    fire: makeTilePattern((g, w, h) => {
+      // Cracked obsidian basalt with glowing orange ember veins
+      g.strokeStyle = 'rgba(255, 190, 92, 0.38)';
+      g.lineWidth = 1.3;
+      g.beginPath();
+      g.moveTo(0, 24); g.lineTo(28, 36); g.lineTo(54, 18); g.lineTo(96, 24);
+      g.moveTo(28, 36); g.lineTo(42, 72); g.lineTo(14, 96);
+      g.moveTo(54, 18); g.lineTo(74, 62); g.lineTo(96, 78);
+      g.stroke();
+      g.fillStyle = 'rgba(69, 10, 10, 0.25)';
+      for (let i = 0; i < 14; i++) {
+        g.fillRect((i * 37) % w, (i * 23) % h, 6, 4);
+      }
+    }),
+    water: makeTilePattern((g, w, h) => {
+      // Shimmering frost crystal facets & glacial ice sheen
+      g.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(8, 12); g.lineTo(38, 28); g.lineTo(20, 58); g.closePath();
+      g.moveTo(52, 8); g.lineTo(86, 32); g.lineTo(64, 66); g.closePath();
+      g.moveTo(16, 72); g.lineTo(48, 88); g.lineTo(76, 74);
+      g.stroke();
+      g.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      g.beginPath(); g.moveTo(8, 12); g.lineTo(38, 28); g.lineTo(20, 58); g.closePath(); g.fill();
+    }),
+    wind: makeTilePattern((g, w, h) => {
+      // Polished sky-marble flagstones & airy golden wind swirls
+      g.strokeStyle = 'rgba(255, 255, 255, 0.40)';
+      g.lineWidth = 1.2;
+      for (let y = 16; y < h; y += 32) {
+        g.beginPath();
+        g.moveTo(0, y); g.bezierCurveTo(32, y - 8, 64, y + 8, w, y);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(254, 240, 138, 0.20)';
+      for (let i = 0; i < 12; i++) {
+        g.beginPath(); g.arc((i * 41 + 9) % w, (i * 29 + 5) % h, 2, 0, Math.PI * 2); g.fill();
+      }
+    }),
+    neutral: makeTilePattern((g, w, h) => {
+      // Weathered stone slate blocks & subtle grain
+      g.strokeStyle = 'rgba(15, 23, 42, 0.24)';
+      g.lineWidth = 1.2;
+      g.strokeRect(2, 2, 44, 28); g.strokeRect(48, 2, 46, 28);
+      g.strokeRect(22, 32, 48, 28); g.strokeRect(0, 62, 40, 32); g.strokeRect(42, 62, 52, 32);
+      g.fillStyle = 'rgba(255, 255, 255, 0.10)';
+      for (let i = 0; i < 18; i++) g.fillRect((i * 23) % w, (i * 37) % h, 2, 2);
+    }),
+    void: makeTilePattern((g, w, h) => {
+      // Arcane void swirls & glowing violet stardust
+      g.strokeStyle = 'rgba(192, 132, 252, 0.30)';
+      g.lineWidth = 1.3;
+      g.beginPath(); g.arc(48, 48, 28, 0, Math.PI * 1.4); g.stroke();
+      g.beginPath(); g.arc(20, 20, 14, 1, Math.PI * 2); g.stroke();
+      g.fillStyle = 'rgba(233, 213, 255, 0.55)';
+      for (let i = 0; i < 16; i++) {
+        g.beginPath(); g.arc((i * 31 + 5) % w, (i * 19 + 13) % h, 1.3, 0, Math.PI * 2); g.fill();
+      }
+    }),
+    citadel: makeTilePattern((g, w, h) => {
+      // Ornate golden temple tiles
+      g.strokeStyle = 'rgba(255, 251, 235, 0.38)';
+      g.lineWidth = 1.2;
+      for (let i = 0; i < w; i += 24) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 24, 24); g.lineTo(i, 48); g.lineTo(i + 24, 72); g.lineTo(i, 96); g.stroke();
+      }
+      g.fillStyle = 'rgba(180, 83, 9, 0.16)';
+      g.fillRect(0, 22, w, 2); g.fillRect(0, 70, w, 2);
+    }),
+    volcanic: makeTilePattern((g, w, h) => {
+      // Charred basalt cracks with molten lava glow
+      g.strokeStyle = 'rgba(251, 146, 60, 0.45)';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(0, 18); g.lineTo(34, 44); g.lineTo(72, 28); g.lineTo(96, 52);
+      g.moveTo(34, 44); g.lineTo(22, 96); g.moveTo(72, 28); g.lineTo(66, 96);
+      g.stroke();
+      g.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      for (let i = 0; i < 16; i++) g.fillRect((i * 29) % w, (i * 41) % h, 5, 4);
+    }),
+    oasis: makeTilePattern((g, w, h) => {
+      // Shimmering turquoise crystal water caustics
+      g.strokeStyle = 'rgba(204, 251, 241, 0.45)';
+      g.lineWidth = 1.3;
+      for (let i = 0; i < 6; i++) {
+        const x = (i * 34 + 12) % w, y = (i * 27 + 14) % h;
+        g.beginPath(); g.ellipse(x, y, 14, 7, 0.3, 0, Math.PI * 2); g.stroke();
+      }
+    }),
+    bridge: makeTilePattern((g, w, h) => {
+      // Hewn stone bridge masonry blocks
+      g.strokeStyle = 'rgba(41, 37, 36, 0.30)';
+      g.lineWidth = 1.4;
+      for (let y = 0; y < h; y += 24) {
+        g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+        const off = (y / 24) % 2 === 0 ? 0 : 16;
+        for (let x = off; x < w; x += 32) {
+          g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 24); g.stroke();
+        }
+      }
+    })
+  };
+  return TILE_PATTERNS;
+}
+
 function drawHexTile(t) {
   const sc = worldToScreen(t.wx, t.wy);
   const hs = currentHexSize();
@@ -77,19 +210,26 @@ function drawHexTile(t) {
   const depth = Math.max(7, hs * 0.36);
 
   let topColor = '#73829e', sideColor = '#404c66', strokeColor = 'rgba(255,255,255,0.22)';
+  let texKey = 'neutral';
   if (t.isVoid) {
     topColor = '#251742'; sideColor = '#120a24'; strokeColor = 'rgba(167, 139, 250, 0.45)';
+    texKey = 'void';
   } else if (t.owner >= 0 && state.factions[t.owner]) {
     const f = state.factions[t.owner];
-    topColor = f.color; sideColor = f.colorSide; strokeColor = 'rgba(255,255,255,0.28)';
+    topColor = f.color; sideColor = f.colorSide; strokeColor = 'rgba(255,255,255,0.32)';
+    texKey = f.key;
   } else if (t.isCitadel) {
     topColor = '#f4c762'; sideColor = '#a6721e'; strokeColor = 'rgba(255, 248, 200, 0.65)';
+    texKey = 'citadel';
   } else if (t.isOasis) {
     topColor = '#2dd4bf'; sideColor = '#0f766e'; strokeColor = 'rgba(167, 243, 208, 0.55)';
+    texKey = 'oasis';
   } else if (t.isVolcanic) {
     topColor = '#6b4c47'; sideColor = '#3b2421'; strokeColor = 'rgba(251, 146, 60, 0.48)';
+    texKey = 'volcanic';
   } else if (t.isBridge) {
     topColor = '#b8b2a6'; sideColor = '#6b655c'; strokeColor = 'rgba(255, 255, 255, 0.42)';
+    texKey = 'bridge';
   }
 
   const pts = hexCorners(sc.x, cy, hs * 0.99, ISO_SCALE_Y);
@@ -103,12 +243,50 @@ function drawHexTile(t) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = topColor;
+  // Subtle side shading for 3D sculpted block depth
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  ctx.beginPath();
+  ctx.moveTo(pts[1].x, pts[1].y); ctx.lineTo(pts[2].x, pts[2].y);
+  ctx.lineTo(pts[2].x, pts[2].y + depth); ctx.lineTo(pts[1].x, pts[1].y + depth);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < 6; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.closePath();
+  ctx.fillStyle = topColor;
   ctx.fill();
+
+  // Apply world-locked procedural ground texture inside hex
+  const patterns = getTilePatterns();
+  const pat = patterns[texKey];
+  if (pat) {
+    ctx.save();
+    ctx.clip();
+    ctx.translate(width / 2 - cam.x * cam.zoom, height / 2 - cam.y * cam.zoom);
+    ctx.scale(cam.zoom, cam.zoom * ISO_SCALE_Y);
+    ctx.fillStyle = pat;
+    const invX = (sc.x - (width / 2 - cam.x * cam.zoom)) / cam.zoom;
+    const invY = (cy - (height / 2 - cam.y * cam.zoom)) / (cam.zoom * ISO_SCALE_Y);
+    ctx.fillRect(invX - BASE_HEX_SIZE * 1.2, invY - BASE_HEX_SIZE * 1.2, BASE_HEX_SIZE * 2.4, BASE_HEX_SIZE * 2.4);
+    ctx.restore();
+  }
+
+  // Crisp top-left 3D bevel highlight
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(pts[3].x, pts[3].y);
+  ctx.lineTo(pts[4].x, pts[4].y);
+  ctx.lineTo(pts[5].x, pts[5].y);
+  ctx.stroke();
+
+  // Hex border outline
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 6; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
   ctx.strokeStyle = strokeColor;
   ctx.lineWidth = 1.2;
   ctx.stroke();
