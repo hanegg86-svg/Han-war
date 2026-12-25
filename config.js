@@ -624,6 +624,18 @@ const DIFFICULTIES = [
     id: 'easy',
     name: 'ง่าย',
     badge: '🌱 ง่าย',
+    desc: 'เล่นชิล ๆ • AI ช้าและอ่อนลงมาก',
+    aiThinkMult: 1.95,
+    aiIncomeMult: 0.60,
+    aiDmgMult: 0.72,
+    aiHpMult: 0.75,
+    aiHeroChance: 0.12,
+    aiUpgradeChance: 0.16
+  },
+  {
+    id: 'normal',
+    name: 'ปกติ',
+    badge: '⚔️ ปกติ',
     desc: 'AI คิดช้าลง • พลังรบและรายได้ลดลง',
     aiThinkMult: 1.45,
     aiIncomeMult: 0.78,
@@ -633,28 +645,16 @@ const DIFFICULTIES = [
     aiUpgradeChance: 0.28
   },
   {
-    id: 'normal',
-    name: 'ปกติ',
-    badge: '⚔️ ปกติ',
-    desc: 'สมดุลมาตรฐาน • ท้าทายกำลังดี',
+    id: 'hard',
+    name: 'ยาก',
+    badge: '🔥 ยาก',
+    desc: 'AI เต็มกำลัง 100% • ท้าทายสูสี',
     aiThinkMult: 1.0,
     aiIncomeMult: 1.0,
     aiDmgMult: 1.0,
     aiHpMult: 1.0,
     aiHeroChance: 0.45,
     aiUpgradeChance: 0.45
-  },
-  {
-    id: 'hard',
-    name: 'ยาก',
-    badge: '🔥 ยาก',
-    desc: 'AI บุกไว อัปเกรดเก่ง • พลังรบ & รายได้สูง',
-    aiThinkMult: 0.68,
-    aiIncomeMult: 1.28,
-    aiDmgMult: 1.16,
-    aiHpMult: 1.15,
-    aiHeroChance: 0.68,
-    aiUpgradeChance: 0.65
   }
 ];
 
