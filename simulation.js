@@ -31,10 +31,12 @@ function findNextStepTile(startTile, goalTile) {
 }
 
 function spawnUnit(factionId, unitType, wx, wy, level = 1) {
-  const factionUnits = state.units.filter(u => u.faction === factionId).length;
-  if (factionUnits >= 38) return;
-
   const f = state.factions[factionId];
+  if (!f) return;
+  const maxUnits = getCastleEraSpec(f.castleEra).unitCap;
+  const factionUnits = state.units.filter(u => u.faction === factionId).length;
+  if (factionUnits >= maxUnits) return;
+
   const spec = getUnitSpecForFaction(unitType, f.key);
   const lvMult = 1 + (level - 1) * 0.30;
   const diff = getCurrentDifficulty();
@@ -158,8 +160,20 @@ function updateAI(dt) {
       if (bestTarget && castClanSpell(f.id, bestTarget.wx, bestTarget.wy)) continue;
     }
 
-    // AI Clan Titan summoning (late-game)
-    if (state.year >= TITAN_UNLOCK_YEAR + 15 && !f.titanAlive && (f.titanCooldown || 0) <= 0) {
+    // AI Castle Evolution (Era 2 & Era 3)
+    if ((f.castleEra || 1) < MAX_CASTLE_ERA && myTowers.length >= 4 && Math.random() < diff.aiUpgradeChance * 0.45) {
+      if (upgradeCastleEra(f.id)) continue;
+    }
+
+    // AI War Horn (All-in push when army is big)
+    if ((f.hornCooldown || 0) <= 0 && (f.hornTimer || 0) <= 0 && f.gold >= WAR_HORN_CONFIG.cost + 70 && Math.random() < diff.aiHeroChance * 0.4) {
+      const myUnitsCount = state.units.filter(u => u.faction === f.id && u.hp > 0).length;
+      if (myUnitsCount >= 12 && triggerWarHorn(f.id)) continue;
+    }
+
+    // AI Clan Titan summoning (late-game, up to 2 in Era 3)
+    const maxTitans = getCastleEraSpec(f.castleEra).maxTitans;
+    if (state.year >= TITAN_UNLOCK_YEAR + 15 && getFactionTitanCount(f.id) < maxTitans && (f.titanCooldown || 0) <= 0) {
       const tSpec = getTitanSpec(f.key);
       if (f.gold >= tSpec.cost + 35 && Math.random() < diff.aiHeroChance * 0.75) {
         if (summonClanTitan(f.id)) continue;
@@ -261,9 +275,17 @@ function updateSimulation(dt) {
     if (f.alive) {
       f.gold += f.income * simDt;
       if (f.spellCooldown > 0) f.spellCooldown = Math.max(0, f.spellCooldown - simDt);
+      if (f.hornCooldown > 0) f.hornCooldown = Math.max(0, f.hornCooldown - simDt);
+      if (f.hornTimer > 0) f.hornTimer = Math.max(0, f.hornTimer - simDt);
       if (f.titanCooldown > 0) f.titanCooldown = Math.max(0, f.titanCooldown - simDt);
       if (f.bossBuffTimer > 0) f.bossBuffTimer = Math.max(0, f.bossBuffTimer - simDt);
     }
+  }
+  const newBmTier = getBloodMoonTier(state.year);
+  if (newBmTier > (state.bloodMoonTier || 0)) {
+    state.bloodMoonTier = newBmTier;
+    AudioFX.bloodMoon();
+    showBanner(`🌑 โหมดเดือด BLOOD MOON ระดับ ${newBmTier}!`, `ดาเมจทุกฝ่าย +${newBmTier * 15}% • ป้อมเปราะขึ้น +${newBmTier * 20}%`, 4.5);
   }
   if (state.rallyFlag) {
     state.rallyFlag.timer -= simDt;
@@ -286,12 +308,35 @@ function updateSimulation(dt) {
 
     const f = state.factions[t.owner];
     if (!f || !f.alive) continue;
+    const eraSpec = getCastleEraSpec(f.castleEra);
 
     if (t.tower.isCastle) {
-      t.tower.spawnTimer -= simDt;
+      if (t.tower.upgradeTimer > 0) {
+        t.tower.upgradeTimer = Math.max(0, t.tower.upgradeTimer - simDt);
+        if (t.tower.upgradeTimer <= 0) {
+          f.castleEra = Math.min(MAX_CASTLE_ERA, (f.castleEra || 1) + 1);
+          const newEra = getCastleEraSpec(f.castleEra);
+          const newMax = Math.round(520 * f.hpMult * newEra.hpMult);
+          const gain = Math.max(0, newMax - t.tower.maxHp);
+          t.tower.maxHp = newMax;
+          t.tower.hp = Math.min(newMax, t.tower.hp + gain + 120);
+          t.tower.level = f.castleEra;
+          t.tower.bounce = 1.0;
+          spawnParticles(t.wx, t.wy, '#ffd54f', 26);
+          if (t.owner === state.playerFaction) {
+            AudioFX.victory();
+            showBanner(`🏰 ปราสาทขึ้นสู่ ${newEra.name}!`, newEra.desc, 3.6);
+            updateHeroPanel();
+          } else {
+            AudioFX.event();
+            addFloatingText(t.wx, t.wy - 0.55, `🏰 ${f.thaiName} ขึ้นยุค ${f.castleEra}!`, '#ffd54f');
+          }
+        }
+      }
+      t.tower.spawnTimer -= simDt * eraSpec.spawnRateMult;
       if (t.tower.spawnTimer <= 0) {
         t.tower.spawnTimer = t.tower.spawnInterval;
-        spawnUnit(t.owner, 'footman', t.wx, t.wy, 1);
+        spawnUnit(t.owner, 'footman', t.wx, t.wy, f.castleEra || 1);
       }
     } else {
       if (t.tower.buildTimer > 0) {
@@ -332,7 +377,7 @@ function updateSimulation(dt) {
 
       const spec = getTowerSpecForFaction(t.tower.typeId, f.key);
       if (spec && spec.unitType) {
-        const rateMult = 1 + (t.tower.level - 1) * 0.25;
+        const rateMult = (1 + (t.tower.level - 1) * 0.25) * eraSpec.spawnRateMult;
         t.tower.spawnTimer -= simDt * rateMult;
         if (t.tower.spawnTimer <= 0) {
           t.tower.spawnTimer = spec.spawnInterval;
@@ -508,7 +553,8 @@ function updateSimulation(dt) {
       const dx = destX - u.wx, dy = destY - u.wy;
       const dist = Math.hypot(dx, dy);
       const bossSpeedMult = (f && f.bossBuffTimer > 0) ? 1.20 : 1.0;
-      const effSpeed = u.speed * bossSpeedMult * (u.boostTimer > 0 ? 1.55 : 1.0) * (u.slowTimer > 0 ? 0.6 : 1.0);
+      const hornSpeedMult = (f && f.hornTimer > 0) ? WAR_HORN_CONFIG.speedMult : 1.0;
+      const effSpeed = u.speed * bossSpeedMult * hornSpeedMult * (u.boostTimer > 0 ? 1.55 : 1.0) * (u.slowTimer > 0 ? 0.6 : 1.0);
       if (dist > 0.04) {
         const step = Math.min(dist, effSpeed * simDt);
         const nx = u.wx + (dx / dist) * step;
@@ -660,7 +706,7 @@ function updateSimulation(dt) {
   }
 
   if (territoryDirty) { recalcTerritory(); checkWinConditions(); }
-  else if (state.winMode === 'year100' && state.year >= WIN_YEAR_LIMIT) { checkWinConditions(); }
+  else if (state.winMode === 'year800' && state.year >= WIN_YEAR_LIMIT) { checkWinConditions(); }
 
   state.uiSyncTimer += dt;
   if (state.uiSyncTimer >= 0.1) { state.uiSyncTimer = 0; updateHUD(); }
@@ -668,7 +714,12 @@ function updateSimulation(dt) {
 
 function performUnitAttack(attacker, targetUnit, targetTile) {
   const f = attacker.faction >= 0 ? state.factions[attacker.faction] : null;
-  const effDmg = Math.round(attacker.dmg * ((f && f.bossBuffTimer > 0) ? 1.25 : 1.0));
+  const bossMult = (f && f.bossBuffTimer > 0) ? 1.25 : 1.0;
+  const hornDmgMult = (f && f.hornTimer > 0) ? WAR_HORN_CONFIG.dmgMult : 1.0;
+  const hornTowerMult = (f && f.hornTimer > 0) ? WAR_HORN_CONFIG.towerMult : 1.0;
+  const bmDmgMult = 1 + (state.bloodMoonTier || 0) * 0.15;
+  const effDmg = Math.round(attacker.dmg * bossMult * hornDmgMult * bmDmgMult);
+  const effTowerMult = attacker.towerMult * hornTowerMult;
   const isSpecial = !!(attacker.isHero || attacker.isTitan || attacker.isBoss);
   const projColor = isSpecial ? (attacker.auraColor || (f ? f.colorLight : '#c084fc')) : (f ? f.colorLight : '#ffffff');
 
@@ -679,7 +730,7 @@ function performUnitAttack(attacker, targetUnit, targetTile) {
       faction: attacker.faction, wx: attacker.wx, wy: attacker.wy, tx, ty,
       speed: isSpecial ? 6.8 : 5.5,
       dmg: effDmg,
-      towerMult: attacker.towerMult,
+      towerMult: effTowerMult,
       color: projColor,
       radius: attacker.isBoss || attacker.isTitan ? 7.2 : (attacker.isHero ? 5.6 : (attacker.aoe > 0 ? 4.4 : 3.8)),
       aoe: attacker.aoe || 0,
@@ -714,14 +765,15 @@ function performUnitAttack(attacker, targetUnit, targetTile) {
     }
     if (attacker.faction === state.playerFaction && Math.random() < 0.3) AudioFX.hit();
   } else if (targetTile && targetTile.tower) {
-    damageTower(targetTile, effDmg * attacker.towerMult, attacker.faction);
+    damageTower(targetTile, effDmg * effTowerMult, attacker.faction);
     if (attacker.faction === state.playerFaction) AudioFX.hit();
   }
 }
 
 function damageTower(tile, dmg, attackerFactionId) {
   if (!tile.tower) return;
-  tile.tower.hp -= dmg;
+  const bmTowerVuln = 1 + (state.bloodMoonTier || 0) * 0.20;
+  tile.tower.hp -= dmg * bmTowerVuln;
   tile.tower.bounce = 0.5;
   spawnParticles(tile.wx, tile.wy, '#ffae42', 5);
 
@@ -773,7 +825,7 @@ function checkWinConditions() {
     return;
   }
 
-  if (mode === 'year100' && state.year >= WIN_YEAR_LIMIT) {
+  if (mode === 'year800' && state.year >= WIN_YEAR_LIMIT) {
     const ranked = [...aliveFactions].sort((a, b) => (b.percent - a.percent) || (b.tilesOwned - a.tilesOwned) || (b.gold - a.gold));
     const winner = ranked[0];
     if (winner) {

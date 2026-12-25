@@ -53,6 +53,9 @@
       <div id="bossStatusBadge" class="hidden items-center gap-1 hud-panel rounded-full px-2.5 py-0.5 text-[10px] sm:text-xs font-extrabold border-purple-400/70 bg-purple-950/85 text-purple-200 cursor-pointer pointer-events-auto" title="คลิกเพื่อดูบอสกลางเกาะ">
         <span id="bossStatusText">🐉 มังกรธาตุเกิดแล้ว!</span>
       </div>
+      <div id="bloodMoonBadge" class="hidden items-center gap-1 hud-panel rounded-full px-2.5 py-0.5 text-[10px] sm:text-xs font-extrabold border-rose-500/80 bg-rose-950/90 text-rose-200" title="โหมดเดือด Blood Moon: ดาเมจแรงขึ้น ป้อมเปราะขึ้น">
+        <span id="bloodMoonText">🌑 เดือด +15%</span>
+      </div>
     </div>
   </header>
 
@@ -85,9 +88,13 @@
     </div>
   </div>
 
-  <!-- Right-Side Tactical Rally Flag + Camera Controls -->
+  <!-- Right-Side Tactical War Horn, Rally Flag + Camera Controls -->
   <div class="fixed right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5">
-    <button id="rallyQuickBtn" class="hud-panel hover:bg-slate-800/90 rounded-2xl px-1.5 py-1.5 flex flex-col items-center gap-0.5 border-2 border-amber-400/80 transition shadow-lg mb-1" title="ปักธงระดมพลสั่งทัพบุกจุดเดียว (R)">
+    <button id="hornQuickBtn" class="hud-panel hover:bg-slate-800/90 disabled:opacity-50 rounded-2xl px-1.5 py-1 flex flex-col items-center gap-0.5 border-2 border-rose-400/80 transition shadow-lg" title="แตรสงครามคลั่ง 200🪙 — ทัพวิ่งไว +40%, ตีแรง +35%, ตีป้อม x1.8 นาน 15 วิ (B)">
+      <span class="text-base sm:text-lg leading-none">📯</span>
+      <span id="hornQuickBadge" class="text-[8px] sm:text-[9px] font-extrabold text-rose-300 leading-tight whitespace-nowrap">200🪙</span>
+    </button>
+    <button id="rallyQuickBtn" class="hud-panel hover:bg-slate-800/90 rounded-2xl px-1.5 py-1 flex flex-col items-center gap-0.5 border-2 border-amber-400/80 transition shadow-lg mb-1" title="ปักธงระดมพลสั่งทัพบุกจุดเดียว (R)">
       <span class="text-base sm:text-lg leading-none">🚩</span>
       <span id="rallyQuickBadge" class="text-[8px] sm:text-[9px] font-extrabold text-amber-300 leading-tight whitespace-nowrap">ระดมพล</span>
     </button>
@@ -106,7 +113,7 @@
     </div>
   </div>
 
-  <!-- Clan Hero Panel (Hero 1 & Hero 2: Summon / Paid Respawn / Upgrade Lv.1-7) -->
+  <!-- Clan Hero & Castle Evolution Panel (Hero 1 & Hero 2 + Castle Era 1-3) -->
   <div id="heroPanel" class="hidden fixed bottom-32 sm:bottom-32 inset-x-0 z-30 px-2 flex justify-center pointer-events-none">
     <div class="hud-panel rounded-2xl px-2.5 sm:px-3 py-2 flex flex-col gap-1.5 w-full max-w-md border-amber-300/70 pointer-events-auto animate-pop">
       <div class="flex items-center gap-1.5">
@@ -131,6 +138,15 @@
         </button>
         <button id="heroUpgradeBtn" class="bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-extrabold text-[11px] sm:text-xs px-2.5 py-1.5 rounded-xl transition whitespace-nowrap">
           อัปเกรด Lv.2
+        </button>
+      </div>
+      <div class="pt-1.5 border-t border-white/15 flex items-center justify-between gap-2">
+        <div class="min-w-0 leading-tight">
+          <div id="castleEraLabel" class="text-[10px] sm:text-[11px] font-extrabold text-amber-200 truncate">🏰 ปราสาทหลัก: ยุค 1/3</div>
+          <div id="castleEraDesc" class="text-[9px] text-sky-200/85 truncate">ยูนิตสูงสุด 38 • ไททัน 1</div>
+        </div>
+        <button id="castleUpgradeBtn" class="bg-gradient-to-r from-purple-400 to-amber-300 hover:from-purple-300 hover:to-amber-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-extrabold text-[10px] sm:text-[11px] px-2.5 py-1 rounded-xl transition whitespace-nowrap shrink-0">
+          อัปยุค 2 (350🪙)
         </button>
       </div>
     </div>
@@ -241,11 +257,11 @@
     </div>
   </div>
 
-  <script src="sprites.js?v=20261225"></script>
-  <script src="config.js?v=20261225c"></script>
-  <script src="world.js?v=20261225"></script>
-  <script src="simulation.js?v=20261225"></script>
-  <script src="render.js?v=20261225"></script>
-  <script src="ui.js?v=20261225"></script>
+  <script src="sprites.js?v=20261225d"></script>
+  <script src="config.js?v=20261225d"></script>
+  <script src="world.js?v=20261225d"></script>
+  <script src="simulation.js?v=20261225d"></script>
+  <script src="render.js?v=20261225d"></script>
+  <script src="ui.js?v=20261225d"></script>
 </body>
 </html>

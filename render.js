@@ -39,6 +39,10 @@ function drawMapBackground() {
   grad.addColorStop(1, isBrightSky ? 'rgba(6, 18, 46, 0.50)' : 'rgba(4, 8, 22, 0.42)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
+  if ((state.bloodMoonTier || 0) > 0) {
+    ctx.fillStyle = `rgba(127, 29, 29, ${Math.min(0.32, 0.14 + state.bloodMoonTier * 0.04)})`;
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.restore();
 }
 
@@ -445,9 +449,9 @@ function drawTower(t) {
 
   let topY = -hs * 1.4;
   const isBuilding = !tw.isCastle && tw.buildTimer > 0;
-  const isUpgrading = !tw.isCastle && tw.upgradeTimer > 0;
+  const isUpgrading = tw.upgradeTimer > 0;
   if (sprite) {
-    const lvScale = tw.isCastle ? 1.0 : (1 + (tw.level - 1) * 0.08);
+    const lvScale = tw.isCastle ? (1 + ((f.castleEra || 1) - 1) * 0.08) : (1 + (tw.level - 1) * 0.08);
     const targetW = hs * (tw.isCastle ? 2.2 : 1.62) * scale * lvScale;
     const aspect = sprite.naturalHeight / sprite.naturalWidth;
     const dw = targetW, dh = targetW * aspect;
@@ -461,7 +465,15 @@ function drawTower(t) {
     topY = -dh * 0.84;
   }
 
-  if (!tw.isCastle && tw.level > 1) {
+  if (tw.isCastle && (f.castleEra || 1) > 1) {
+    ctx.fillStyle = '#fde047'; ctx.strokeStyle = 'rgba(0,0,0,0.92)'; ctx.lineWidth = 3;
+    ctx.font = `800 ${Math.max(10, Math.round(12 * cam.zoom))}px "Noto Sans Thai", sans-serif`;
+    ctx.textAlign = 'center';
+    const eraTag = f.castleEra >= 3 ? '👑 ยุค 3' : '🏰 ยุค 2';
+    ctx.strokeText(eraTag, 0, topY - 4);
+    ctx.fillText(eraTag, 0, topY - 4);
+    topY -= 15;
+  } else if (!tw.isCastle && tw.level > 1) {
     ctx.fillStyle = '#ffd54f'; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 3;
     ctx.font = `bold ${Math.max(11, Math.round(hs * 0.32))}px sans-serif`;
     ctx.textAlign = 'center';
@@ -547,6 +559,15 @@ function drawUnit(u) {
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.ellipse(0, 2, sizeBase * 0.44, sizeBase * 0.19, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (f && f.hornTimer > 0) {
+    ctx.strokeStyle = '#fb7185';
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.18)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, sizeBase * 0.50, sizeBase * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   }
   if (u.boostTimer > 0) { ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 2, sizeBase * 0.48, sizeBase * 0.22, 0, 0, Math.PI * 2); ctx.stroke(); }

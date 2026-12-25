@@ -350,6 +350,30 @@ function updateHeroPanel() {
     upgBtn.textContent = `อัป Lv.${hSlot.level + 1} (${uCost}🪙)`;
     upgBtn.disabled = pf.gold < uCost;
   }
+
+  // Sync Castle Evolution row inside Hero/Castle panel
+  const cLabel = document.getElementById('castleEraLabel');
+  const cDesc = document.getElementById('castleEraDesc');
+  const cBtn = document.getElementById('castleUpgradeBtn');
+  if (cLabel && cDesc && cBtn) {
+    const era = pf.castleEra || 1;
+    const curEra = getCastleEraSpec(era);
+    const castleTile = getFactionCastleTile(state.playerFaction);
+    const cUpgrading = castleTile && castleTile.tower && castleTile.tower.upgradeTimer > 0;
+    cLabel.textContent = `🏰 ปราสาทหลัก: ยุค ${era}/${MAX_CASTLE_ERA} (${curEra.name})`;
+    cDesc.textContent = curEra.desc;
+    if (cUpgrading) {
+      cBtn.textContent = `กำลังอัป (${castleTile.tower.upgradeTimer.toFixed(1)}s)`;
+      cBtn.disabled = true;
+    } else if (era >= MAX_CASTLE_ERA) {
+      cBtn.textContent = `MAX ยุค ${MAX_CASTLE_ERA}`;
+      cBtn.disabled = true;
+    } else {
+      const nextEra = getCastleEraSpec(era + 1);
+      cBtn.textContent = `อัปยุค ${era + 1} (${nextEra.cost}🪙)`;
+      cBtn.disabled = pf.gold < nextEra.cost || !castleTile;
+    }
+  }
 }
 
 function updateSpellUI() {
@@ -403,7 +427,7 @@ function updateSpellUI() {
     }
   }
 
-  // Sync Titan quick button
+  // Sync Titan quick button (supports up to 2 Titans in Castle Era 3)
   const tSpec = getTitanSpec(pf.key);
   const tBtn = document.getElementById('titanQuickBtn');
   const tImg = document.getElementById('titanQuickImg');
@@ -413,15 +437,17 @@ function updateSpellUI() {
     tImg.dataset.fk = pf.key;
   }
   const tLocked = state.year < TITAN_UNLOCK_YEAR;
-  const tUnit = getFactionTitanUnit(state.playerFaction);
+  const maxTitans = getCastleEraSpec(pf.castleEra).maxTitans;
+  const tCount = getFactionTitanCount(state.playerFaction);
+  const tFull = tCount >= maxTitans;
   const tCd = pf.titanCooldown || 0;
   if (tBtn) {
-    tBtn.title = `🗿 ${tSpec.name} (${tSpec.cost}🪙 • ปลดล็อกปี ${TITAN_UNLOCK_YEAR}) — ${tSpec.desc} (T)`;
-    tBtn.disabled = !tUnit && (tLocked || tCd > 0 || pf.gold < tSpec.cost || !getFactionCastleTile(state.playerFaction));
+    tBtn.title = `🗿 ${tSpec.name} (${tSpec.cost}🪙 • ${tCount}/${maxTitans} ตัว • ปลดล็อกปี ${TITAN_UNLOCK_YEAR}) — ${tSpec.desc} (T)`;
+    tBtn.disabled = !tFull && (tLocked || tCd > 0 || pf.gold < tSpec.cost || !getFactionCastleTile(state.playerFaction));
   }
   if (tBadge) {
-    if (tUnit) {
-      tBadge.textContent = '🗿 ในสนาม';
+    if (tFull) {
+      tBadge.textContent = maxTitans > 1 ? `🗿 ${tCount}/${maxTitans}` : '🗿 ในสนาม';
       tBadge.className = 'text-[8px] sm:text-[9px] font-extrabold text-emerald-300 leading-tight whitespace-nowrap';
     } else if (tLocked) {
       tBadge.textContent = `🔒 ปี ${TITAN_UNLOCK_YEAR}`;
@@ -432,6 +458,29 @@ function updateSpellUI() {
     } else {
       tBadge.textContent = `${tSpec.cost}🪙`;
       tBadge.className = `text-[8px] sm:text-[9px] font-extrabold ${pf.gold >= tSpec.cost ? 'text-amber-300' : 'text-rose-300'} leading-tight whitespace-nowrap`;
+    }
+  }
+
+  // Sync War Horn button
+  const hBtn = document.getElementById('hornQuickBtn');
+  const hBadge = document.getElementById('hornQuickBadge');
+  const hAct = pf.hornTimer || 0;
+  const hCd = pf.hornCooldown || 0;
+  if (hBtn) {
+    hBtn.disabled = hAct > 0 || hCd > 0 || pf.gold < WAR_HORN_CONFIG.cost;
+    hBtn.classList.toggle('ring-2', hAct > 0);
+    hBtn.classList.toggle('ring-rose-400', hAct > 0);
+  }
+  if (hBadge) {
+    if (hAct > 0) {
+      hBadge.textContent = `🔥 ${Math.ceil(hAct)}s`;
+      hBadge.className = 'text-[8px] sm:text-[9px] font-extrabold text-rose-200 leading-tight whitespace-nowrap';
+    } else if (hCd > 0) {
+      hBadge.textContent = `⏳ ${Math.ceil(hCd)}s`;
+      hBadge.className = 'text-[8px] sm:text-[9px] font-extrabold text-sky-300 leading-tight whitespace-nowrap';
+    } else {
+      hBadge.textContent = `${WAR_HORN_CONFIG.cost}🪙`;
+      hBadge.className = `text-[8px] sm:text-[9px] font-extrabold ${pf.gold >= WAR_HORN_CONFIG.cost ? 'text-amber-300' : 'text-rose-300'} leading-tight whitespace-nowrap`;
     }
   }
 
@@ -473,6 +522,20 @@ function updateSpellUI() {
       bBadge.classList.remove('inline-flex');
     }
   }
+
+  // Sync Blood Moon badge (Year 500+)
+  const bmBadge = document.getElementById('bloodMoonBadge');
+  const bmText = document.getElementById('bloodMoonText');
+  if (bmBadge && bmText) {
+    if ((state.bloodMoonTier || 0) > 0) {
+      bmBadge.classList.remove('hidden');
+      bmBadge.classList.add('inline-flex');
+      bmText.textContent = `🌑 เดือด +${state.bloodMoonTier * 15}%`;
+    } else {
+      bmBadge.classList.add('hidden');
+      bmBadge.classList.remove('inline-flex');
+    }
+  }
 }
 
 function updateHUD() {
@@ -480,7 +543,7 @@ function updateHUD() {
   if (!pf) return;
   updateSpellUI();
   const yr = Math.floor(state.year);
-  document.getElementById('yearDisplay').textContent = state.winMode === 'year100' ? `${Math.min(yr, WIN_YEAR_LIMIT)}/${WIN_YEAR_LIMIT}` : yr;
+  document.getElementById('yearDisplay').textContent = state.winMode === 'year800' ? `${Math.min(yr, WIN_YEAR_LIMIT)}/${WIN_YEAR_LIMIT}` : yr;
   document.getElementById('goldDisplay').textContent = Math.floor(pf.gold);
   document.getElementById('incomeDisplay').textContent = `+${pf.income.toFixed(1)}/s`;
 
@@ -755,6 +818,12 @@ document.getElementById('heroUpgradeBtn').addEventListener('click', () => {
   if (!upgradeHero(state.playerFaction, selIdx)) AudioFX.error();
   updateHUD();
 });
+document.getElementById('castleUpgradeBtn').addEventListener('click', () => {
+  if (!state.started || state.paused || state.gameOver) return;
+  AudioFX.unlock();
+  if (!upgradeCastleEra(state.playerFaction)) AudioFX.error();
+  updateHUD();
+});
 document.getElementById('closeHeroBtn').addEventListener('click', () => {
   AudioFX.click();
   closeHeroPanel();
@@ -795,12 +864,18 @@ function toggleRallyTargeting() {
 }
 function triggerTitanAction() {
   if (!state.started || state.paused || state.gameOver) return;
-  const tUnit = getFactionTitanUnit(state.playerFaction);
-  if (tUnit) {
-    AudioFX.click();
-    cam.x = tUnit.wx * BASE_HEX_SIZE;
-    cam.y = tUnit.wy * BASE_HEX_SIZE * ISO_SCALE_Y;
-    clampCamera();
+  const pf = state.factions[state.playerFaction];
+  if (!pf) return;
+  const maxTitans = getCastleEraSpec(pf.castleEra).maxTitans;
+  const tCount = getFactionTitanCount(state.playerFaction);
+  if (tCount >= maxTitans) {
+    const tUnit = getFactionTitanUnit(state.playerFaction);
+    if (tUnit) {
+      AudioFX.click();
+      cam.x = tUnit.wx * BASE_HEX_SIZE;
+      cam.y = tUnit.wy * BASE_HEX_SIZE * ISO_SCALE_Y;
+      clampCamera();
+    }
     return;
   }
   if (!summonClanTitan(state.playerFaction)) AudioFX.error();
@@ -813,6 +888,12 @@ document.getElementById('spellQuickBtn').addEventListener('click', () => {
 document.getElementById('titanQuickBtn').addEventListener('click', () => {
   AudioFX.unlock();
   triggerTitanAction();
+});
+document.getElementById('hornQuickBtn').addEventListener('click', () => {
+  if (!state.started || state.paused || state.gameOver) return;
+  AudioFX.unlock();
+  if (!triggerWarHorn(state.playerFaction)) AudioFX.error();
+  updateHUD();
 });
 document.getElementById('rallyQuickBtn').addEventListener('click', () => {
   AudioFX.unlock();
@@ -934,6 +1015,12 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key.toLowerCase() === 'q') {
     AudioFX.unlock();
     toggleSpellTargeting();
+  } else if (e.key.toLowerCase() === 'b') {
+    if (state.started && !state.paused && !state.gameOver) {
+      AudioFX.unlock();
+      if (!triggerWarHorn(state.playerFaction)) AudioFX.error();
+      updateHUD();
+    }
   } else if (e.key.toLowerCase() === 'r') {
     AudioFX.unlock();
     toggleRallyTargeting();

@@ -603,12 +603,38 @@ function getBossSprite() {
 const MAP_RADIUS = 12; // 469 hex tiles (~1.5x+ larger world for epic long tactical matches!)
 const VOID_OPEN_YEAR = 100;
 const WIN_PERCENT = 75;
-const WIN_YEAR_LIMIT = 100;
+const WIN_YEAR_LIMIT = 800;
 const WIN_MODES = [
   { id: 'territory75',  badge: '🗺️ ยึด 75%',   name: 'ยึดพื้นที่ 75%',   desc: 'ครองพื้นที่ 75% ก่อนชนะ' },
-  { id: 'year100',      badge: '⏳ ครบ 100 ปี', name: 'ครบ 100 ปี',       desc: 'ครบปี 100 พื้นที่สูงสุดชนะ' },
-  { id: 'annihilation', badge: '⚔️ ราบคาบ',    name: 'ชนะทุกฝ่ายราบคาบ', desc: 'ทำลายปราสาทศัตรูให้หมด' }
+  { id: 'year800',      badge: '⏳ ครบ 800 ปี', name: 'ครบ 800 ปี',       desc: 'ครบปี 800 พื้นที่สูงสุดชนะ' },
+  { id: 'annihilation', badge: '⚔️ ถล่มให้ราบ', name: 'ถล่มให้ราบ',       desc: 'ทำลายปราสาทศัตรูให้หมด' }
 ];
+
+const MAX_CASTLE_ERA = 3;
+const CASTLE_ERAS = [
+  { era: 1, name: 'ยุคตั้งถิ่นฐาน', cost: 0,   upgTime: 0,    unitCap: 38, maxTitans: 1, spellCdMult: 1.0,  spawnRateMult: 1.0,  hpMult: 1.0,  desc: 'ยูนิตสูงสุด 38 • ไททัน 1' },
+  { era: 2, name: 'ยุคจักรวรรดิ',   cost: 350, upgTime: 8.0,  unitCap: 52, maxTitans: 1, spellCdMult: 0.75, spawnRateMult: 1.12, hpMult: 1.45, desc: 'ยูนิต 52 • คูลดาวน์เวท -25% • ผลิตไว +12%' },
+  { era: 3, name: 'ยุคราชันธาตุ',   cost: 650, upgTime: 11.0, unitCap: 68, maxTitans: 2, spellCdMult: 0.55, spawnRateMult: 1.25, hpMult: 2.10, desc: 'ยูนิต 68 • ไททัน 2 ตัว • ผลิตไว +25%' }
+];
+function getCastleEraSpec(era) {
+  return CASTLE_ERAS[Math.max(0, Math.min(MAX_CASTLE_ERA - 1, (era || 1) - 1))];
+}
+
+const WAR_HORN_CONFIG = {
+  cost: 200,
+  cooldown: 60,
+  duration: 15,
+  speedMult: 1.40,
+  dmgMult: 1.35,
+  towerMult: 1.80
+};
+
+const BLOOD_MOON_YEAR = 500;
+function getBloodMoonTier(year) {
+  if (year < BLOOD_MOON_YEAR) return 0;
+  return 1 + Math.floor((year - BLOOD_MOON_YEAR) / 50);
+}
+
 const MAX_TOWERS_PER_TYPE = 4;
 const MAX_DEFENSE_TOWERS = 10;
 const MAX_TOWER_LEVEL = 4;
@@ -1068,6 +1094,16 @@ const AudioFX = {
     this.playTone(150, 48, 0.55, 'sawtooth', 0.13);
     this.playNoise(0.45, 580, 0.12);
     setTimeout(() => this.playTone(220, 82, 0.42, 'sawtooth', 0.11), 180);
+  },
+  warHorn() {
+    this.playTone(196, 198, 0.22, 'sawtooth', 0.11);
+    setTimeout(() => this.playTone(293.66, 296, 0.45, 'sawtooth', 0.12), 180);
+    setTimeout(() => this.playTone(392, 396, 0.50, 'triangle', 0.11), 360);
+  },
+  bloodMoon() {
+    this.playTone(110, 55, 0.70, 'sawtooth', 0.13);
+    this.playNoise(0.55, 320, 0.12);
+    setTimeout(() => this.playTone(164.81, 82.41, 0.60, 'triangle', 0.11), 220);
   },
   spell(fk)  {
     if (fk === 'fire') {

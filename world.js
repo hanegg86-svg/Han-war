@@ -82,6 +82,7 @@ let state = {
   rallyFlag: null,
   bossAlive: false,
   nextBossYear: BOSS_FIRST_YEAR,
+  bloodMoonTier: 0,
   bannerTimer: 0,
   lastTime: 0,
   ringPhase: 0,
@@ -185,6 +186,7 @@ function initGame(autoStart = false) {
   state.rallyFlag = null;
   state.bossAlive = false;
   state.nextBossYear = BOSS_FIRST_YEAR;
+  state.bloodMoonTier = 0;
   state.bannerTimer = 0;
 
   state.stageId = lobby.stageId;
@@ -208,7 +210,10 @@ function initGame(autoStart = false) {
       percent: 0,
       unitsSpawned: 0,
       towersBuilt: 0,
+      castleEra: 1,
       spellCooldown: 0,
+      hornCooldown: 0,
+      hornTimer: 0,
       titanCooldown: 0,
       titanAlive: false,
       bossBuffTimer: 0,
@@ -720,8 +725,10 @@ function castClanSpell(factionId, wx, wy) {
   if ((f.spellCooldown || 0) > 0) return false;
   if (f.gold < spell.cost) return false;
 
+  const eraSpec = getCastleEraSpec(f.castleEra);
+  const bmMult = 1 + (state.bloodMoonTier || 0) * 0.15;
   f.gold -= spell.cost;
-  f.spellCooldown = spell.cooldown;
+  f.spellCooldown = Math.round(spell.cooldown * eraSpec.spellCdMult * 10) / 10;
 
   const r = spell.radius;
   for (let i = 0; i < state.units.length; i++) {
@@ -740,7 +747,7 @@ function castClanSpell(factionId, wx, wy) {
       }
     } else {
       if (spell.unitDmg > 0) {
-        u.hp -= Math.round(spell.unitDmg * f.dmgMult);
+        u.hp -= Math.round(spell.unitDmg * f.dmgMult * bmMult);
         u.hitFlash = 0.25;
         u.lastHitBy = factionId;
       }
@@ -762,7 +769,7 @@ function castClanSpell(factionId, wx, wy) {
         t.tower.bounce = 0.6;
       }
     } else if (spell.towerDmg > 0) {
-      damageTower(t, Math.round(spell.towerDmg * f.dmgMult), factionId);
+      damageTower(t, Math.round(spell.towerDmg * f.dmgMult * bmMult), factionId);
     }
   }
 
@@ -797,11 +804,16 @@ function getFactionTitanUnit(factionId) {
   return state.units.find(u => u.faction === factionId && u.isTitan && u.hp > 0) || null;
 }
 
+function getFactionTitanCount(factionId) {
+  return state.units.filter(u => u.faction === factionId && u.isTitan && u.hp > 0).length;
+}
+
 function summonClanTitan(factionId) {
   const f = state.factions[factionId];
   if (!f || !f.alive) return false;
   if (state.year < TITAN_UNLOCK_YEAR) return false;
-  if (f.titanAlive || getFactionTitanUnit(factionId)) return false;
+  const maxTitans = getCastleEraSpec(f.castleEra).maxTitans;
+  if (getFactionTitanCount(factionId) >= maxTitans) return false;
   if ((f.titanCooldown || 0) > 0) return false;
   const castleTile = getFactionCastleTile(factionId);
   if (!castleTile) return false;
@@ -908,6 +920,63 @@ function placeRallyFlag(tile) {
   spawnParticles(tile.wx, tile.wy, '#fbbf24', 16);
   AudioFX.rally();
   addFloatingText(tile.wx, tile.wy - 0.45, '🚩 ระดมพลที่นี่!', '#fde047');
+  return true;
+}
+
+function upgradeCastleEra(factionId) {
+  const f = state.factions[factionId];
+  if (!f || !f.alive) return false;
+  if ((f.castleEra || 1) >= MAX_CASTLE_ERA) return false;
+  const castleTile = getFactionCastleTile(factionId);
+  if (!castleTile || !castleTile.tower) return false;
+  if (castleTile.tower.upgradeTimer > 0) return false;
+
+  const nextSpec = getCastleEraSpec((f.castleEra || 1) + 1);
+  if (f.gold < nextSpec.cost) return false;
+
+  f.gold -= nextSpec.cost;
+  castleTile.tower.upgradeDuration = nextSpec.upgTime;
+  castleTile.tower.upgradeTimer = nextSpec.upgTime;
+  castleTile.tower.bounce = 0.85;
+  spawnParticles(castleTile.wx, castleTile.wy, '#fde047', 16);
+
+  if (factionId === state.playerFaction) {
+    AudioFX.click();
+    addFloatingText(castleTile.wx, castleTile.wy - 0.5, `🏰 กำลังอัปเกรด ${nextSpec.name} (${nextSpec.upgTime}s)`, '#fde047');
+    updateHeroPanel();
+    updateHUD();
+  }
+  return true;
+}
+
+function triggerWarHorn(factionId) {
+  const f = state.factions[factionId];
+  if (!f || !f.alive) return false;
+  if ((f.hornCooldown || 0) > 0 || (f.hornTimer || 0) > 0) return false;
+  if (f.gold < WAR_HORN_CONFIG.cost) return false;
+
+  f.gold -= WAR_HORN_CONFIG.cost;
+  f.hornTimer = WAR_HORN_CONFIG.duration;
+  f.hornCooldown = WAR_HORN_CONFIG.cooldown;
+
+  for (let i = 0; i < state.units.length; i++) {
+    const u = state.units[i];
+    if (u.faction === factionId && u.hp > 0) {
+      spawnParticles(u.wx, u.wy, '#f43f5e', 4);
+    }
+  }
+
+  AudioFX.warHorn();
+  const castleTile = getFactionCastleTile(factionId);
+  if (factionId === state.playerFaction) {
+    if (castleTile) {
+      addFloatingText(castleTile.wx, castleTile.wy - 0.6, `📯 แตรสงครามคลั่ง! (${WAR_HORN_CONFIG.duration}s)`, '#fda4af');
+    }
+    showBanner('📯 แตรสงครามคลั่ง!', 'กองทัพฝ่ายเราบ้าคลั่ง 15 วิ (+40% ความเร็ว • +35% ATK • ตีป้อม x1.8)', 2.8);
+    updateHUD();
+  } else if (castleTile) {
+    addFloatingText(castleTile.wx, castleTile.wy - 0.6, `📯 ${f.thaiName} เป่าแตรคลั่ง!`, '#fda4af');
+  }
   return true;
 }
 
